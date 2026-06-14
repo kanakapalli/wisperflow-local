@@ -1,4 +1,4 @@
-# wisperflow-local
+# wisper-free
 
 A fully **on-device** Wispr Flow clone for Apple Silicon Macs. Hold a key,
 speak, release — your words are transcribed locally with Whisper (Apple MLX)
@@ -77,7 +77,7 @@ each model's size and whether it's already downloaded). Pick one with **↑/↓*
 and **Enter**; if it isn't cached yet it downloads once, then loads from disk.
 
 The **first model you pick is remembered** (saved to
-`~/.config/wisperflow-local/state.json`), so every later `python app.py` starts
+`~/.config/wisper-free/state.json`), so every later `python app.py` starts
 with it immediately — no picker. To set or change everything from the command
 line instead of the prompts:
 
@@ -100,7 +100,7 @@ To have the app open in a Terminal window every time you log in (using your
 remembered model + cleanup choice, no prompts):
 
 ```bash
-./install-autostart.sh        # installs a LaunchAgent; test now: launchctl start com.wisperflow.dictation
+./install-autostart.sh        # installs a LaunchAgent; test now: launchctl start com.wisperfree.dictation
 ./uninstall-autostart.sh      # remove it
 ```
 

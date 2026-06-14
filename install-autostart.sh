@@ -7,7 +7,7 @@
 set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LABEL="com.wisperflow.dictation"
+LABEL="com.wisperfree.dictation"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 mkdir -p "$HOME/Library/LaunchAgents"
@@ -36,9 +36,9 @@ cat > "$PLIST" <<EOF
     <key>RunAtLoad</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>/tmp/wisperflow-autostart.log</string>
+    <string>/tmp/wisperfree-autostart.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/wisperflow-autostart.log</string>
+    <string>/tmp/wisperfree-autostart.log</string>
 </dict>
 </plist>
 EOF

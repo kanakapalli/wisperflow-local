@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 
-STATE_PATH = os.path.expanduser("~/.config/wisperflow-local/state.json")
+STATE_PATH = os.path.expanduser("~/.config/wisper-free/state.json")
 
 
 def load_state() -> dict:

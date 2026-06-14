@@ -1,0 +1,6 @@
+# Menu-bar app deps — on top of the project's root requirements.txt.
+# Install both:  pip install -r requirements.txt -r menubar/requirements.txt
+rumps>=0.4.0                       # macOS menu-bar UI
+pyobjc-core>=10.0                  # rumps + Accessibility checks (usually pulled in already)
+pyobjc-framework-AVFoundation>=10.0  # microphone permission status/request (onboarding)
+pyinstaller>=6.0                   # for building the .app bundle (build only)

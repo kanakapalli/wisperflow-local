@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisper Free — Private, on-device dictation for Mac</title>
+<meta name="description" content="Hold a key, speak, and your words appear in any app. 100% on-device — no cloud, no accounts, no network. For Apple Silicon Macs.">
+
+<!-- ===== Social / Open Graph ===== -->
+<!-- PLACEHOLDER ASSET: assets/og-image.png  (1200×630 social share card) -->
+<meta property="og:title" content="Wisper Free — Private, on-device dictation for Mac">
+<meta property="og:description" content="Hold a key, speak naturally, release. Your words land in any app — 100% on-device.">
+<meta property="og:image" content="assets/og-image.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#06070b; --bg2:#0b0d14; --panel:#10131d; --panel2:#141826;
+    --line:#1e2434; --line2:#2a3147;
+    --text:#f2f5fc; --muted:#9aa4bd; --faint:#5e6883;
+    --brand:#3b7bff; --brand2:#7aa2ff; --violet:#b89bff; --ok:#46d08c;
+    --radius:18px; --maxw:1120px;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font:16px/1.65 'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    background:var(--bg); color:var(--text);
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  a{color:var(--brand2);text-decoration:none}
+  img,video{max-width:100%;display:block}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+  .eyebrow{text-transform:uppercase;letter-spacing:2.5px;font-size:12px;font-weight:700;color:var(--brand2)}
+
+  /* ---------- ambient background glow ---------- */
+  .bg-fx{position:fixed;inset:0;z-index:-2;pointer-events:none;
+    background:
+      radial-gradient(900px 600px at 80% -10%,rgba(122,162,255,.16),transparent 60%),
+      radial-gradient(800px 600px at 10% 10%,rgba(184,155,255,.12),transparent 55%),
+      radial-gradient(1000px 800px at 50% 120%,rgba(59,123,255,.10),transparent 60%),
+      var(--bg);}
+  .grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* ---------- nav ---------- */
+  nav{position:sticky;top:0;z-index:50;backdrop-filter:saturate(160%) blur(14px);
+    background:rgba(6,7,11,.6);border-bottom:1px solid transparent;transition:.25s}
+  nav.scrolled{border-bottom:1px solid var(--line);background:rgba(6,7,11,.85)}
+  nav .inner{display:flex;align-items:center;gap:18px;padding:16px 0}
+  nav .logo{font-weight:800;font-size:18px;display:flex;align-items:center;gap:9px;letter-spacing:-.3px}
+  nav .logo .dot{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--brand),var(--violet));font-size:15px;box-shadow:0 4px 16px rgba(59,123,255,.4)}
+  nav .spacer{flex:1}
+  nav .links{display:flex;gap:26px}
+  nav .links a{color:var(--muted);font-size:14.5px;font-weight:500}
+  nav .links a:hover{color:#fff}
+  .btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,var(--brand),#5e8bff);
+    color:#fff;font-weight:600;padding:12px 22px;border-radius:12px;font-size:15px;
+    transition:.18s;border:1px solid rgba(255,255,255,.08);white-space:nowrap}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(59,123,255,.4)}
+  .btn.ghost{background:var(--panel);color:#dfe5f3;border:1px solid var(--line2)}
+  .btn.ghost:hover{box-shadow:0 8px 24px rgba(0,0,0,.4);background:var(--panel2)}
+  .btn.sm{padding:9px 16px;font-size:14px}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;text-align:center;padding:90px 0 40px}
+  .pill{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line2);
+    background:rgba(20,24,38,.6);color:var(--muted);border-radius:999px;
+    padding:7px 16px;font-size:13px;margin-bottom:28px;font-weight:500}
+  .pill .live{width:8px;height:8px;border-radius:50%;background:var(--ok);
+    box-shadow:0 0 0 0 rgba(70,208,140,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(70,208,140,.55)}70%{box-shadow:0 0 0 9px rgba(70,208,140,0)}100%{box-shadow:0 0 0 0 rgba(70,208,140,0)}}
+  .hero h1{font-size:clamp(40px,7vw,76px);line-height:1.02;letter-spacing:-2.5px;font-weight:800;margin-bottom:22px}
+  .hero h1 .grad{background:linear-gradient(100deg,var(--brand2) 10%,var(--violet) 90%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .hero p.sub{font-size:clamp(17px,2.2vw,21px);color:var(--muted);max-width:640px;margin:0 auto 34px;line-height:1.55}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;align-items:center}
+  .cta .meta{display:block;color:var(--faint);font-size:13px;margin-top:18px;width:100%}
+
+  /* ---------- hero showcase (video/screenshot placeholder) ---------- */
+  .showcase{position:relative;max-width:920px;margin:60px auto 0;padding:0 0}
+  .showcase .frame{position:relative;border-radius:var(--radius);overflow:hidden;
+    border:1px solid var(--line2);background:var(--panel);
+    box-shadow:0 50px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.02) inset}
+  .showcase .frame::after{content:"";position:absolute;inset:0;pointer-events:none;
+    box-shadow:0 0 120px rgba(59,123,255,.15) inset}
+  /* PLACEHOLDER ASSET: assets/app-demo.mp4 + assets/app-demo-poster.jpg
+     A screen-capture style product demo: holding the hotkey, speaking,
+     text appearing in an app. 16:9, dark UI. Swap the .ph block below for:
+     <video src="assets/app-demo.mp4" poster="assets/app-demo-poster.jpg"
+            autoplay muted loop playsinline></video> -->
+  .ph{position:relative;aspect-ratio:16/9;display:grid;place-items:center;
+    background:
+      linear-gradient(135deg,rgba(59,123,255,.08),rgba(184,155,255,.06)),
+      repeating-linear-gradient(45deg,#0d111b 0 14px,#0b0e17 14px 28px);
+    color:var(--faint);font-size:14px;text-align:center;gap:10px}
+  .ph .play{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--brand),var(--violet));margin:0 auto 14px;
+    box-shadow:0 14px 40px rgba(59,123,255,.5);cursor:pointer;transition:.2s}
+  .ph .play:hover{transform:scale(1.06)}
+  .ph .play svg{margin-left:4px}
+  .ph .tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+    color:var(--brand2);background:rgba(59,123,255,.08);border:1px solid var(--line2);
+    padding:4px 10px;border-radius:7px}
+  .topbar{display:flex;gap:7px;padding:13px 16px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  .topbar i{width:11px;height:11px;border-radius:50%}
+  .topbar i:nth-child(1){background:#ff5f57}.topbar i:nth-child(2){background:#febc2e}.topbar i:nth-child(3){background:#28c840}
+
+  /* logos / trust row */
+  .trust{margin:54px auto 0;text-align:center;color:var(--faint);font-size:13px}
+  .trust .row{display:flex;gap:30px;justify-content:center;flex-wrap:wrap;margin-top:16px;
+    color:var(--muted);font-weight:600;font-size:14px;opacity:.8}
+
+  /* ---------- section heading ---------- */
+  .sec{padding:90px 0}
+  .sec-head{text-align:center;max-width:680px;margin:0 auto 56px}
+  .sec-head h2{font-size:clamp(28px,4vw,42px);letter-spacing:-1px;font-weight:800;margin:14px 0 14px;line-height:1.1}
+  .sec-head p{color:var(--muted);font-size:17px}
+
+  /* ---------- feature grid ---------- */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{position:relative;background:linear-gradient(180deg,var(--panel),var(--bg2));
+    border:1px solid var(--line);border-radius:var(--radius);padding:26px;overflow:hidden;
+    transition:.22s}
+  .card:hover{transform:translateY(-4px);border-color:var(--line2);box-shadow:0 24px 60px rgba(0,0,0,.4)}
+  .card .ic{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;
+    background:linear-gradient(135deg,rgba(59,123,255,.18),rgba(184,155,255,.14));
+    border:1px solid var(--line2);margin-bottom:16px}
+  .card h3{font-size:17px;margin-bottom:8px;font-weight:700}
+  .card p{color:var(--muted);font-size:14.5px}
+  .card.wide{grid-column:span 2}
+
+  /* ---------- split feature with image ---------- */
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:54px;align-items:center}
+  .split.rev .media{order:2}
+  .split h3{font-size:clamp(24px,3.2vw,34px);letter-spacing:-.8px;font-weight:800;margin:14px 0 16px;line-height:1.12}
+  .split p{color:var(--muted);font-size:16.5px;margin-bottom:18px}
+  .split ul{list-style:none;display:grid;gap:12px}
+  .split li{display:flex;gap:11px;align-items:flex-start;color:#cdd5e8;font-size:15px}
+  .split li svg{flex:none;margin-top:3px;color:var(--ok)}
+  .media{position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line2);
+    background:var(--panel);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  /* PLACEHOLDER ASSET: assets/feature-privacy.png  (square-ish, privacy/shield visual, dark) */
+  /* PLACEHOLDER ASSET: assets/menubar-screenshot.png  (the Mac menu-bar dropdown UI) */
+  .media .ph{aspect-ratio:4/3}
+
+  /* ---------- steps ---------- */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;counter-reset:s}
+  .stepc{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;position:relative}
+  .stepc .n{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--violet));
+    display:grid;place-items:center;font-weight:800;font-size:15px;margin-bottom:14px}
+  .stepc h4{font-size:16px;margin-bottom:7px;font-weight:700}
+  .stepc p{color:var(--muted);font-size:14px}
+
+  /* ---------- big quote / privacy banner ---------- */
+  .banner{position:relative;border-radius:24px;padding:60px 40px;text-align:center;overflow:hidden;
+    border:1px solid var(--line2);
+    background:linear-gradient(135deg,rgba(59,123,255,.12),rgba(184,155,255,.10)),var(--panel)}
+  .banner h2{font-size:clamp(26px,4vw,40px);letter-spacing:-1px;font-weight:800;max-width:760px;margin:0 auto 16px;line-height:1.15}
+  .banner p{color:var(--muted);font-size:17px;max-width:560px;margin:0 auto 28px}
+
+  /* ---------- faq ---------- */
+  .faq-list{max-width:760px;margin:0 auto;display:grid;gap:12px}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 20px;transition:.2s}
+  details[open]{border-color:var(--line2);background:var(--panel2)}
+  summary{cursor:pointer;font-weight:600;font-size:16px;padding:16px 0;list-style:none;
+    display:flex;justify-content:space-between;align-items:center;gap:16px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";font-size:22px;color:var(--brand2);font-weight:400;transition:.2s}
+  details[open] summary::after{transform:rotate(45deg)}
+  details p{color:var(--muted);font-size:15px;padding:0 0 18px;line-height:1.6}
+
+  /* ---------- final cta ---------- */
+  .final{text-align:center;padding:30px 0 10px}
+  .final h2{font-size:clamp(30px,5vw,52px);letter-spacing:-1.5px;font-weight:800;margin-bottom:18px;line-height:1.05}
+  .final h2 .grad{background:linear-gradient(100deg,var(--brand2),var(--violet));
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .final p{color:var(--muted);font-size:18px;margin-bottom:30px}
+
+  .note{max-width:760px;margin:40px auto 0;color:var(--faint);font-size:13px;text-align:center;
+    border:1px dashed var(--line2);border-radius:14px;padding:16px}
+
+  footer{border-top:1px solid var(--line);margin-top:80px;padding:40px 0}
+  footer .cols{display:flex;justify-content:space-between;flex-wrap:wrap;gap:30px;align-items:flex-start}
+  footer .logo{font-weight:800;display:flex;align-items:center;gap:9px;margin-bottom:8px}
+  footer small{color:var(--faint);font-size:13px}
+  footer .fl{display:flex;gap:24px;flex-wrap:wrap}
+  footer .fl a{color:var(--muted);font-size:14px}
+  footer .fl a:hover{color:#fff}
+
+  /* reveal on scroll */
+  .reveal{opacity:0;transform:translateY(24px);transition:.7s cubic-bezier(.2,.7,.2,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  @media(max-width:860px){
+    .grid{grid-template-columns:1fr}
+    .card.wide{grid-column:span 1}
+    .split{grid-template-columns:1fr;gap:30px}
+    .split.rev .media{order:0}
+    .steps{grid-template-columns:1fr 1fr}
+    nav .links{display:none}
+  }
+  @media(max-width:520px){.steps{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg-fx"></div>
+<div class="grain"></div>
+
+<!-- ============ NAV ============ -->
+<nav id="nav">
+  <div class="wrap inner">
+    <div class="logo"><span class="dot">🎙️</span> Wisper Free</div>
+    <span class="spacer"></span>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a class="btn sm" href="#download">Download</a>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+    <span class="pill reveal"><span class="live"></span> 100% on-device · no cloud · no account</span>
+    <h1 class="reveal">Talk.<br>It <span class="grad">types itself.</span></h1>
+    <p class="sub reveal">Hold a key, speak naturally, release — your words land in whatever
+      app you're using. Everything runs locally on your Apple Silicon Mac.
+      Nothing ever leaves your machine.</p>
+    <div class="cta reveal" id="download">
+      <a class="btn" href="#download">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>
+        Download for macOS
+      </a>
+      <a class="btn ghost" href="https://github.com/" target="_blank">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.6 2 12.3c0 4.5 2.9 8.4 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.2-4.6-5.1 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.7 1a9 9 0 0 1 4.9 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.8-4.6 5.1.4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5 3.9-1.3 6.8-5.2 6.8-9.7C22 6.6 17.5 2 12 2z"/></svg>
+        View source
+      </a>
+      <small class="meta">Apple Silicon (M1–M4) · macOS 13+ · Direct download · Free &amp; open</small>
+    </div>
+
+    <!-- HERO SHOWCASE — product demo video placeholder -->
+    <div class="showcase reveal">
+      <div class="frame">
+        <div class="topbar"><i></i><i></i><i></i></div>
+        <!-- PLACEHOLDER ASSET → assets/app-demo.mp4 (poster: assets/app-demo-poster.jpg) -->
+        <div class="ph" id="demoPh">
+          <div>
+            <div class="play" role="button" aria-label="Play demo">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>
+            </div>
+            <span class="tag">▸ assets/app-demo.mp4</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="trust reveal">
+      Built on Apple MLX + OpenAI Whisper · runs entirely on your Neural Engine
+    </div>
+  </section>
+
+  <!-- ============ FEATURES ============ -->
+  <section class="sec" id="features">
+    <div class="sec-head reveal">
+      <span class="eyebrow">Why Wisper Free</span>
+      <h2>Dictation that respects your privacy — and your time</h2>
+      <p>No subscriptions, no servers, no surprises. Just fast, accurate speech-to-text that works in every app.</p>
+    </div>
+    <div class="grid">
+      <div class="card reveal"><div class="ic">🔒</div><h3>Truly private</h3>
+        <p>Whisper runs locally via Apple MLX. No network calls, no telemetry, no account — ever.</p></div>
+      <div class="card reveal"><div class="ic">⚡</div><h3>Instant &amp; warm</h3>
+        <p>The model preloads on launch, so dictation feels immediate — typically a few hundred milliseconds.</p></div>
+      <div class="card reveal"><div class="ic">🧰</div><h3>Works everywhere</h3>
+        <p>Pastes into any text field in any app — Mail, Slack, your editor, the browser, anywhere.</p></div>
+      <div class="card reveal"><div class="ic">🎚️</div><h3>Pick your model</h3>
+        <p>Switch from the menu bar between base → large-v3 for the speed/accuracy balance you want.</p></div>
+      <div class="card reveal"><div class="ic">🧹</div><h3>Optional cleanup</h3>
+        <p>Tidy punctuation and strip filler words with a local LLM (Ollama). Off by default.</p></div>
+      <div class="card reveal"><div class="ic">📊</div><h3>Local history</h3>
+        <p>Every transcript is logged on your Mac so you can search and review — never uploaded.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ PRIVACY SPLIT (with image placeholder) ============ -->
+  <section class="sec" id="privacy">
+    <div class="split reveal">
+      <div class="text">
+        <span class="eyebrow">Private by design</span>
+        <h3>Your voice never leaves your laptop</h3>
+        <p>Recording, transcription, and cleanup all happen on your Neural Engine. There's no
+          backend to trust, no account to create, and nothing to leak.</p>
+        <ul>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Zero network calls after the one-time model download</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> No telemetry, analytics, or accounts</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Open source — audit every line yourself</li>
+        </ul>
+      </div>
+      <!-- PLACEHOLDER ASSET → assets/feature-privacy.png -->
+      <div class="media">
+        <div class="ph"><span class="tag">🖼 assets/feature-privacy.png</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MENU BAR SPLIT (reversed, with image placeholder) ============ -->
+  <section class="sec">
+    <div class="split rev reveal">
+      <!-- PLACEHOLDER ASSET → assets/menubar-screenshot.png -->
+      <div class="media">
+        <div class="ph"><span class="tag">🖼 assets/menubar-screenshot.png</span></div>
+      </div>
+      <div class="text">
+        <span class="eyebrow">Lives in your menu bar</span>
+        <h3>Always one keystroke away</h3>
+        <p>A tiny 🎙️ in your menu bar is all you see. Pick a model, toggle cleanup, change your
+          hotkey, and review history — without ever leaving your workflow.</p>
+        <ul>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Switch models on the fly</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Custom global hotkey (default: Right Option)</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Starts on login, ready instantly</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="sec" id="how">
+    <div class="sec-head reveal">
+      <span class="eyebrow">How it works</span>
+      <h2>Up and running in under a minute</h2>
+      <p>No setup wizard, no sign-up. Download, grant two permissions, and start talking.</p>
+    </div>
+    <div class="steps">
+      <div class="stepc reveal"><div class="n">1</div><h4>Download &amp; open</h4>
+        <p>Drag Wisper Free to Applications and launch it — a 🎙️ appears in your menu bar.</p></div>
+      <div class="stepc reveal"><div class="n">2</div><h4>Grant two permissions</h4>
+        <p>Microphone (to hear you) and Accessibility (for the hotkey + paste). One time.</p></div>
+      <div class="stepc reveal"><div class="n">3</div><h4>Hold, speak, release</h4>
+        <p>Default hotkey is Right Option. Change it anytime in Settings.</p></div>
+      <div class="stepc reveal"><div class="n">4</div><h4>Starts on login</h4>
+        <p>Add it to Login Items and it's ready every time you open your laptop.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ BANNER ============ -->
+  <section class="sec">
+    <div class="banner reveal">
+      <span class="eyebrow">Open &amp; free</span>
+      <h2>The dictation tool that doesn't watch you back.</h2>
+      <p>No $15/month subscription. No mystery cloud. Just a fast local model and your words.</p>
+      <a class="btn" href="#download">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>
+        Download for macOS
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ FAQ ============ -->
+  <section class="sec" id="faq">
+    <div class="sec-head reveal">
+      <span class="eyebrow">FAQ</span>
+      <h2>Questions, answered</h2>
+    </div>
+    <div class="faq-list">
+      <details class="reveal"><summary>Does my audio ever leave my Mac?</summary>
+        <p>No. Recording, transcription, and optional cleanup all run on-device. There is
+        no server and no account — the app makes no network calls except a one-time model
+        download from Hugging Face the first time you pick a model.</p></details>
+      <details class="reveal"><summary>Why isn't it on the Mac App Store?</summary>
+        <p>App Store apps must run sandboxed, which forbids global hotkeys and pasting into
+        other apps — the two things Wisper Free needs. So it's distributed directly as a
+        signed, notarized download, just like other dictation tools.</p></details>
+      <details class="reveal"><summary>What are the requirements?</summary>
+        <p>An Apple Silicon Mac (M1 or newer) on macOS 13+. The first model download is a
+        few hundred MB to ~3 GB depending on which model you choose.</p></details>
+      <details class="reveal"><summary>How accurate is it?</summary>
+        <p>It uses OpenAI's Whisper models running through Apple MLX. Smaller models are
+        near-instant; large-v3 rivals cloud dictation services in accuracy — all offline.</p></details>
+      <details class="reveal"><summary>Windows / iPhone / Android?</summary>
+        <p>This build is Mac-only because it uses Apple MLX. A cross-platform version
+        (whisper.cpp engine) and a native iOS keyboard are on the roadmap.</p></details>
+    </div>
+  </section>
+
+  <!-- ============ FINAL CTA ============ -->
+  <section class="sec final">
+    <div class="reveal">
+      <h2>Stop typing. <span class="grad">Start talking.</span></h2>
+      <p>Free, open source, and 100% on-device. Your voice stays yours.</p>
+      <div class="cta">
+        <a class="btn" href="#download">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>
+          Download for macOS
+        </a>
+        <a class="btn ghost" href="https://github.com/" target="_blank">View on GitHub</a>
+      </div>
+    </div>
+    <p class="note">Heads-up on first launch: macOS may warn about an app downloaded from
+      the internet. Right-click the app → <b>Open</b> the first time, then grant Microphone
+      and Accessibility when prompted.</p>
+  </section>
+
+</div>
+
+<!-- ============ FOOTER ============ -->
+<footer>
+  <div class="wrap cols">
+    <div>
+      <div class="logo"><span class="dot" style="width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;background:linear-gradient(135deg,var(--brand),var(--violet))">🎙️</span> Wisper Free</div>
+      <small>Private, on-device dictation for Mac.<br>Built with Apple MLX + Whisper. Your voice stays yours.</small>
+    </div>
+    <div class="fl">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/" target="_blank">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // nav shadow on scroll
+  const nav=document.getElementById('nav');
+  addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>8));
+  // reveal on scroll
+  const io=new IntersectionObserver((es)=>es.forEach(e=>{
+    if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}
+  }),{threshold:.12});
+  document.querySelectorAll('.reveal').forEach((el,i)=>{
+    el.style.transitionDelay=(i%6*40)+'ms';io.observe(el);
+  });
+</script>
+</body>
+</html>

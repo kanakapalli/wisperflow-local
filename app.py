@@ -202,7 +202,7 @@ def _acquire_single_instance_lock():
     import fcntl
     import os
 
-    path = os.path.expanduser("~/.config/wisperflow-local/app.lock")
+    path = os.path.expanduser("~/.config/wisper-free/app.lock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     f = open(path, "w")
     try:
@@ -221,7 +221,7 @@ def main():
 
     _lock = _acquire_single_instance_lock()
     if _lock is None:
-        print("wisperflow-local is already running in another window — "
+        print("wisper-free is already running in another window — "
               "closing this one.")
         return
 

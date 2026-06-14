@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisper Free — Private, on-device dictation for Mac</title>
+<meta name="description" content="Hold a key, speak, and your words appear in any app. 100% on-device — no cloud, no accounts, no network. For Apple Silicon Macs.">
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12161f; --line:#222838; --text:#eef1f6;
+    --muted:#9aa3b8; --brand:#2b6cff; --brand2:#7aa2ff; --ok:#4ad07f;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;
+    background:radial-gradient(1200px 700px at 50% -200px,#16213f 0%,var(--bg) 60%);
+    color:var(--text);-webkit-font-smoothing:antialiased}
+  a{color:var(--brand2);text-decoration:none}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+  nav{display:flex;align-items:center;gap:14px;padding:22px 0}
+  nav .logo{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
+  nav .spacer{flex:1}
+  nav a{color:var(--muted);font-size:14px}
+  nav a:hover{color:#fff}
+  .btn{display:inline-block;background:var(--brand);color:#fff;font-weight:600;
+    padding:13px 24px;border-radius:11px;font-size:15px;transition:.15s}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(43,108,255,.35)}
+  .btn.ghost{background:#161c2a;color:#cdd5e6}
+  .hero{text-align:center;padding:64px 0 28px}
+  .pill{display:inline-block;border:1px solid var(--line);background:#10141d;
+    color:var(--muted);border-radius:999px;padding:6px 14px;font-size:13px;margin-bottom:22px}
+  .hero h1{font-size:54px;line-height:1.05;letter-spacing:-1.5px;margin-bottom:18px}
+  .hero h1 span{background:linear-gradient(90deg,var(--brand2),#b89bff);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .hero p.sub{font-size:19px;color:var(--muted);max-width:620px;margin:0 auto 30px}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .cta small{display:block;color:var(--muted);font-size:12.5px;margin-top:12px;width:100%}
+  .demo{margin:46px auto 0;max-width:720px;background:var(--panel);
+    border:1px solid var(--line);border-radius:16px;padding:22px;text-align:left;
+    box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .demo .bar{display:flex;gap:7px;margin-bottom:16px}
+  .demo .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .demo .bar i:nth-child(1){background:#ff5f57}.demo .bar i:nth-child(2){background:#febc2e}
+  .demo .bar i:nth-child(3){background:#28c840}
+  .demo .row{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;padding:6px 0}
+  .demo .key{background:#0c1018;border:1px solid var(--line);border-radius:7px;
+    padding:3px 9px;font-size:13px;color:#cfd6e6}
+  .demo .out{color:var(--text);font-size:16px;margin-top:10px;
+    border-left:3px solid var(--ok);padding-left:12px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:70px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+  .card .ic{font-size:22px;margin-bottom:10px}
+  .card h3{font-size:16px;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:14px}
+  .steps{margin:60px 0}
+  .steps h2,.faq h2{text-align:center;font-size:30px;letter-spacing:-.5px;margin-bottom:30px}
+  .step{display:flex;gap:16px;align-items:flex-start;max-width:640px;margin:0 auto 18px}
+  .step .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--brand);
+    display:grid;place-items:center;font-weight:700;font-size:14px}
+  .step .t b{display:block}.step .t span{color:var(--muted);font-size:14px}
+  .faq{margin:60px 0}
+  .faq details{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:16px 18px;margin-bottom:12px;max-width:720px;margin-left:auto;margin-right:auto}
+  .faq summary{cursor:pointer;font-weight:600}
+  .faq p{color:var(--muted);font-size:14.5px;margin-top:10px}
+  .note{max-width:720px;margin:0 auto;color:var(--muted);font-size:13px;text-align:center;
+    border:1px dashed var(--line);border-radius:12px;padding:14px}
+  footer{border-top:1px solid var(--line);margin-top:70px;padding:28px 0;color:var(--muted);
+    font-size:13px;text-align:center}
+  @media(max-width:760px){.hero h1{font-size:38px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <nav>
+    <div class="logo">🎙️ Wisper Free</div>
+    <span class="spacer"></span>
+    <a href="#how">How it works</a>
+    <a href="#features">Features</a>
+    <a href="#faq">FAQ</a>
+    <a class="btn ghost" href="#download" style="padding:9px 16px">Download</a>
+  </nav>
+
+  <section class="hero">
+    <span class="pill">🔒 100% on-device · no cloud · no account required</span>
+    <h1>Talk. It <span>types itself.</span></h1>
+    <p class="sub">Hold a key, speak naturally, release — your words land in whatever
+      app you're using. Everything runs locally on your Apple Silicon Mac.
+      Nothing ever leaves your machine.</p>
+    <div class="cta" id="download">
+      <a class="btn" href="#download">⬇ Download for macOS</a>
+      <a class="btn ghost" href="https://github.com/" target="_blank">View source</a>
+      <small>Apple Silicon (M1–M4) · macOS 13+ · Direct download (not via the App Store) · Free</small>
+    </div>
+
+    <div class="demo" aria-hidden="true">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <div class="row"><span>1.</span> Hold <span class="key">Right ⌥ Option</span> anywhere</div>
+      <div class="row"><span>2.</span> 🔴 “Schedule the sync for tomorrow at ten and CC the design team”</div>
+      <div class="row"><span>3.</span> Release → ✍️ transcribed on-device → pasted into your app</div>
+      <div class="out">Schedule the sync for tomorrow at 10 and CC the design team.</div>
+    </div>
+  </section>
+
+  <section class="grid" id="features">
+    <div class="card"><div class="ic">🔒</div><h3>Truly private</h3>
+      <p>Whisper runs locally via Apple MLX. No network calls, no telemetry, no account.</p></div>
+    <div class="card"><div class="ic">⚡</div><h3>Fast &amp; warm</h3>
+      <p>The model preloads on launch, so dictation feels instant — typically a few hundred ms.</p></div>
+    <div class="card"><div class="ic">🧰</div><h3>Works everywhere</h3>
+      <p>Pastes into any text field in any app — Mail, Slack, your editor, the browser.</p></div>
+    <div class="card"><div class="ic">🎚️</div><h3>Pick your model</h3>
+      <p>Toggle from the menu bar between base → large-v3 for the speed/accuracy you want.</p></div>
+    <div class="card"><div class="ic">🧹</div><h3>Optional cleanup</h3>
+      <p>Tidy punctuation and remove filler words with a local LLM (Ollama). Off by default.</p></div>
+    <div class="card"><div class="ic">📊</div><h3>Dashboard</h3>
+      <p>Every transcript is logged locally so you can search and review your history.</p></div>
+  </section>
+
+  <section class="steps" id="how">
+    <h2>Up and running in a minute</h2>
+    <div class="step"><div class="n">1</div><div class="t"><b>Download &amp; open</b>
+      <span>Drag Wisper Free to Applications and launch it — a 🎙️ appears in your menu bar.</span></div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>Grant two permissions</b>
+      <span>Microphone (to hear you) and Accessibility (for the global hotkey + paste). One time.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>Hold, speak, release</b>
+      <span>Default hotkey is Right Option. Change it anytime in Settings.</span></div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>Starts on login</b>
+      <span>Add it to Login Items and it's ready every time you open your laptop.</span></div></div>
+  </section>
+
+  <section class="faq" id="faq">
+    <h2>Questions</h2>
+    <details><summary>Does my audio ever leave my Mac?</summary>
+      <p>No. Recording, transcription, and optional cleanup all run on-device. There is
+      no server and no account — the app makes no network calls except a one-time model
+      download from Hugging Face the first time you pick a model.</p></details>
+    <details><summary>Why isn't it on the Mac App Store?</summary>
+      <p>App Store apps must run sandboxed, which forbids global hotkeys and pasting into
+      other apps — the two things Wisper Free needs. So it's distributed directly as a
+      signed, notarized download, just like other dictation tools.</p></details>
+    <details><summary>What are the requirements?</summary>
+      <p>An Apple Silicon Mac (M1 or newer) on macOS 13+. The first model download is a
+      few hundred MB to ~3 GB depending on which model you choose.</p></details>
+    <details><summary>Windows / iPhone / Android?</summary>
+      <p>This build is Mac-only because it uses Apple MLX. A cross-platform version
+      (whisper.cpp engine) and a native iOS keyboard are on the roadmap.</p></details>
+  </section>
+
+  <p class="note">Heads-up on first launch: macOS may warn about an app downloaded from
+    the internet. Right-click the app → <b>Open</b> the first time, then grant Microphone
+    and Accessibility when prompted.</p>
+
+  <footer>
+    Wisper Free — private, on-device dictation for Mac · Built with Apple MLX + Whisper ·
+    Your voice stays yours.
+  </footer>
+
+</div>
+</body>
+</html>

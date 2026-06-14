@@ -20,7 +20,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 # Run (first launch shows an arrow-key model picker; the choice is REMEMBERED
-# in ~/.config/wisperflow-local/state.json, so later launches skip the picker)
+# in ~/.config/wisper-free/state.json, so later launches skip the picker)
 python app.py
 python app.py --model small                              # short name or full repo; remembered
 python app.py --cleanup / --no-cleanup                   # set LLM cleanup without the prompt
@@ -71,7 +71,7 @@ Module roles: `recorder` (mic) · `transcriber` (mlx-whisper wrapper) · `cleanu
   "Fetching 4 files" lines. `model_picker` calls `disable_progress_bars()` at import for the same
   reason. Keep this — it's the fix for the "downloading every time" confusion.
 - **Choices are remembered across runs.** `state.py` persists the picked model and cleanup
-  flag to `~/.config/wisperflow-local/state.json`. `app.main()` precedence is: explicit CLI
+  flag to `~/.config/wisper-free/state.json`. `app.main()` precedence is: explicit CLI
   flag (`--model`/`--cleanup`/`--pick`) > saved state > interactive prompt (first run) > config
   default. This is what lets the login auto-start (`run.sh`, via `install-autostart.sh`) start
   with no prompt. Kept outside the repo dir so it's independent of launch cwd.
