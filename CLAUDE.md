@@ -19,20 +19,23 @@ brew install portaudio
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
+# The original CLI app and its modules live in experiment/ (the menu-bar app in
+# menubar/ reuses those same modules). Run the CLI from the experiment/ folder:
+
 # Run (first launch shows an arrow-key model picker; the choice is REMEMBERED
 # in ~/.config/wisper-free/state.json, so later launches skip the picker)
-python app.py
-python app.py --model small                              # short name or full repo; remembered
-python app.py --cleanup / --no-cleanup                   # set LLM cleanup without the prompt
-python app.py --pick                                     # force the picker to re-choose
-python app.py --no-pick                                  # never prompt; use remembered/config
+python experiment/app.py
+python experiment/app.py --model small                   # short name or full repo; remembered
+python experiment/app.py --cleanup / --no-cleanup        # set LLM cleanup without the prompt
+python experiment/app.py --pick                          # force the picker to re-choose
+python experiment/app.py --no-pick                       # never prompt; use remembered/config
 
 # Start automatically in a Terminal at every login (uses the remembered choices)
-./install-autostart.sh                                    # ./uninstall-autostart.sh to remove
+experiment/install-autostart.sh                           # experiment/uninstall-autostart.sh to remove
 
 # Pre-fetch models without running the app
-python download_model.py                                  # downloads CONFIG models
-python download_model.py mlx-community/whisper-small-mlx   # specific repo(s)
+python experiment/download_model.py                       # downloads CONFIG models
+python experiment/download_model.py mlx-community/whisper-small-mlx   # specific repo(s)
 ```
 
 There is no test suite or linter. To verify the STT pipeline **without a mic** (the
@@ -40,7 +43,8 @@ pattern used during development), synthesize audio with macOS `say` and transcri
 
 ```bash
 say -o /tmp/t.aiff "the quick brown fox"
-./.venv/bin/python -c "import mlx_whisper, model_picker as mp; \
+./.venv/bin/python -c "import sys; sys.path.insert(0, 'experiment'); \
+import mlx_whisper, model_picker as mp; \
 p=mp.ensure_downloaded('mlx-community/whisper-small-mlx'); \
 print(mlx_whisper.transcribe('/tmp/t.aiff', path_or_hf_repo=p, language='en')['text'])"
 ```

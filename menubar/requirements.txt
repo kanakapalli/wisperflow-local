@@ -1,6 +1,35 @@
-# Menu-bar app deps — on top of the project's root requirements.txt.
-# Install both:  pip install -r requirements.txt -r menubar/requirements.txt
-rumps>=0.4.0                       # macOS menu-bar UI
-pyobjc-core>=10.0                  # rumps + Accessibility checks (usually pulled in already)
-pyobjc-framework-AVFoundation>=10.0  # microphone permission status/request (onboarding)
-pyinstaller>=6.0                   # for building the .app bundle (build only)
+# Menu-bar / tray app dependencies — SELF-CONTAINED and cross-platform.
+#
+# Install just this one file (it includes the shared runtime deps with the right
+# per-OS markers):  pip install -r menubar/requirements.txt
+#
+# The root requirements.txt is the macOS-only CLI list (it pins mlx-whisper
+# unconditionally, which can't install on Windows); don't use it off a Mac.
+
+# --- shared runtime (all platforms) ---------------------------------------
+sounddevice>=0.5.0
+numpy>=2.0
+pynput>=1.7
+pyperclip>=1.9
+python-dotenv>=1.0
+huggingface_hub[cli]>=0.25
+questionary>=2.0
+ollama>=0.3
+
+# --- transcription backend, chosen by OS ----------------------------------
+# Apple Silicon Macs: MLX (fast on the Mac GPU).
+mlx-whisper>=0.4.0 ; platform_system == "Darwin" and platform_machine == "arm64"
+# Everywhere else (Windows / Linux / Intel Mac): faster-whisper (CTranslate2,
+# CPU or NVIDIA CUDA). soundfile decodes the start/stop cues off-Mac.
+faster-whisper>=1.0 ; platform_system != "Darwin"
+soundfile>=0.12 ; platform_system != "Darwin"
+
+# --- tray / menu-bar UI ---------------------------------------------------
+rumps>=0.4.0 ; platform_system == "Darwin"                       # macOS menu bar
+pyobjc-core>=10.0 ; platform_system == "Darwin"                  # rumps + Accessibility checks
+pyobjc-framework-AVFoundation>=10.0 ; platform_system == "Darwin"  # mic permission (onboarding)
+pystray>=0.19 ; platform_system != "Darwin"                     # Windows/Linux tray icon
+pillow>=10.0 ; platform_system != "Darwin"                      # tray icon image
+
+# --- packaging (build only) -----------------------------------------------
+pyinstaller>=6.0

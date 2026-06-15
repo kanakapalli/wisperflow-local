@@ -11,9 +11,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Make the project root importable so we can reuse the existing modules
+# Make ../experiment importable so we can reuse the original modules
 # (config, state, …) without copying or modifying them.
-_ROOT = Path(__file__).resolve().parent.parent
+_ROOT = Path(__file__).resolve().parent.parent / "experiment"
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
@@ -30,11 +30,13 @@ DEFAULTS: dict = {
     "language": CONFIG.language or "",
     "inject_text": CONFIG.inject_text,
     "play_sounds": CONFIG.play_sounds,
+    "sound_volume": getattr(CONFIG, "sound_volume", 1.0),
+    "pause_media": getattr(CONFIG, "pause_media", True),
     "partial_interval": CONFIG.partial_interval,
 }
 
-_BOOL_KEYS = {"cleanup", "inject_text", "play_sounds"}
-_FLOAT_KEYS = {"partial_interval"}
+_BOOL_KEYS = {"cleanup", "inject_text", "play_sounds", "pause_media"}
+_FLOAT_KEYS = {"partial_interval", "sound_volume"}
 
 
 def get_settings() -> dict:
@@ -57,9 +59,10 @@ def update_settings(**changes) -> dict:
             clean[key] = _to_bool(value)
         elif key in _FLOAT_KEYS:
             try:
-                clean[key] = float(value)
+                num = float(value)
             except (TypeError, ValueError):
                 continue
+            clean[key] = max(0.0, min(1.0, num)) if key == "sound_volume" else num
         else:
             clean[key] = value
     if clean:

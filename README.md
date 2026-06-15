@@ -52,7 +52,7 @@ Alternatively set `HF_TOKEN=...` in `.env`. Get a token at
 ### Pre-download the model (optional but recommended)
 
 ```bash
-python download_model.py     # grabs the main + partial models into the HF cache
+python experiment/download_model.py   # grabs the main + partial models into the HF cache
 ```
 
 Otherwise the first run downloads them lazily during warm-up.
@@ -69,7 +69,7 @@ Security). Grant them to your terminal (or the Python binary):
 
 ```bash
 source .venv/bin/activate
-python app.py
+python experiment/app.py
 ```
 
 On startup an **arrow-key picker** lets you choose a Whisper model (it shows
@@ -77,16 +77,16 @@ each model's size and whether it's already downloaded). Pick one with **↑/↓*
 and **Enter**; if it isn't cached yet it downloads once, then loads from disk.
 
 The **first model you pick is remembered** (saved to
-`~/.config/wisper-free/state.json`), so every later `python app.py` starts
+`~/.config/wisper-free/state.json`), so every later `python experiment/app.py` starts
 with it immediately — no picker. To set or change everything from the command
 line instead of the prompts:
 
 ```bash
-python app.py --model small               # short name (or a full HF repo id); remembered
-python app.py --cleanup                   # enable LLM cleanup, no prompt
-python app.py --no-cleanup                # disable LLM cleanup, no prompt
-python app.py --pick                      # force the picker to choose a different model
-python app.py --no-pick                   # never prompt; use remembered/config defaults
+python experiment/app.py --model small      # short name (or a full HF repo id); remembered
+python experiment/app.py --cleanup          # enable LLM cleanup, no prompt
+python experiment/app.py --no-cleanup       # disable LLM cleanup, no prompt
+python experiment/app.py --pick             # force the picker to choose a different model
+python experiment/app.py --no-pick          # never prompt; use remembered/config defaults
 ```
 
 Short names: `base`, `small`, `medium`, `large-v3-turbo`, `large-v3`.
@@ -100,14 +100,14 @@ To have the app open in a Terminal window every time you log in (using your
 remembered model + cleanup choice, no prompts):
 
 ```bash
-./install-autostart.sh        # installs a LaunchAgent; test now: launchctl start com.wisperfree.dictation
-./uninstall-autostart.sh      # remove it
+experiment/install-autostart.sh   # installs a LaunchAgent; test now: launchctl start com.wisperfree.dictation
+experiment/uninstall-autostart.sh # remove it
 ```
 
 It launches inside **Terminal.app** on purpose — the hotkey/paste need
 Accessibility and the mic needs Microphone permission, both of which you grant
 to Terminal, so running there reuses those grants. Pick a model once (run
-`python app.py` by hand, or `./run.sh --pick`) before relying on auto-start.
+`python experiment/app.py` by hand, or `experiment/run.sh --pick`) before relying on auto-start.
 
 > Models are downloaded **once** into `~/.cache/huggingface` and afterwards
 > loaded directly from that local path — there is no re-download on each run.

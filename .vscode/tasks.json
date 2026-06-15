@@ -18,6 +18,40 @@
         "panel": "shared",
         "clear": true
       }
+    },
+    {
+      "label": "Build Windows exe",
+      "type": "shell",
+      "command": ".\\.venv\\Scripts\\python.exe -m PyInstaller menubar\\WisperFree-win.spec --noconfirm",
+      "windows": {
+        "command": ".\\.venv\\Scripts\\python.exe -m PyInstaller menubar\\WisperFree-win.spec --noconfirm"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "detail": "Build dist/WisperFree/WisperFree.exe via PyInstaller (run on Windows, in the project venv)"
+    },
+    {
+      "label": "Serve website",
+      "type": "shell",
+      "command": "python3 -m http.server 8765",
+      "options": {
+        "cwd": "${workspaceFolder}/website"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "detail": "Serve the wisper-free site at http://localhost:8765"
     }
   ]
 }

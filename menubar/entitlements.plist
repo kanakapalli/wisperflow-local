@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for the hardened runtime. numba/llvmlite (pulled in transitively)
+  JIT-compiles at import time and maps executable memory; without these the
+  hardened runtime kills the app with "SIGKILL (Code Signature Invalid) /
+  CODESIGNING Invalid Page". disable-library-validation lets the bundled mix of
+  third-party dylibs (mlx, torch, …) load under the signing identity.
+
+  audio-input is REQUIRED: a hardened-runtime app cannot access (or even prompt
+  for) the microphone without it — the OS denies the request with no consent
+  dialog, so the app never appears in System Settings ▸ Privacy ▸ Microphone.
+  This is the whole point of the app, so it must be present.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+</dict>
+</plist>

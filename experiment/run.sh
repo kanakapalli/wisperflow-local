@@ -6,4 +6,5 @@
 # Pass extra args through, e.g.  ./run.sh --pick   to re-choose the model.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR" || exit 1
-exec ./.venv/bin/python app.py --no-pick "$@"
+# .venv lives at the project root, one level up from this experiment/ folder.
+exec ../.venv/bin/python app.py --no-pick "$@"

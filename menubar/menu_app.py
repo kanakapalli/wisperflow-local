@@ -19,8 +19,10 @@ Run:  python -m menubar.menu_app
 """
 from __future__ import annotations
 
+import atexit
 import fcntl
 import os
+import signal
 import subprocess
 import sys
 import webbrowser
@@ -28,11 +30,11 @@ from pathlib import Path
 
 import rumps
 
-# Make both the project root (config, state, …) and this folder (server,
-# engine, …) importable, whether run via `python -m menubar.menu_app`,
-# `python menubar/menu_app.py`, or from a PyInstaller bundle.
+# Make both the original modules (../experiment: config, state, …) and this
+# folder (server, engine, …) importable, whether run via `python -m
+# menubar.menu_app`, `python menubar/menu_app.py`, or from a PyInstaller bundle.
 _HERE = Path(__file__).resolve().parent
-for _p in (str(_HERE.parent), str(_HERE)):
+for _p in (str(_HERE.parent / "experiment"), str(_HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -79,26 +81,58 @@ def _app_bundle_path():
     return None
 
 
-def _notify(title, subtitle, message):
-    """rumps.notification, but safe when run from the interpreter (un-bundled),
-    where the Notification Center API can raise for lack of a bundle id."""
-    try:
-        rumps.notification(title, subtitle, message, sound=False)
-    except Exception:
-        pass
+# The acquired lock file handle is kept module-global so it lives for the whole
+# process and so the atexit/signal handlers can release it on any exit path.
+_lock_file = None
 
 
 def _acquire_single_instance_lock():
     """Hold a lock so the menu-bar app and the CLI app can't both grab the
-    global hotkey at once (they'd fight over recording/paste)."""
+    global hotkey at once (they'd fight over recording/paste).
+
+    Returns the held file object on success, or None if another live process
+    already holds it (its PID was written into the file, so the caller can show
+    a recoverable message)."""
+    global _lock_file
     os.makedirs(os.path.dirname(_LOCK_PATH), exist_ok=True)
-    f = open(_LOCK_PATH, "w")
+    f = open(_LOCK_PATH, "a+")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         f.close()
         return None
+    # We own it: stamp our PID so a future conflicting launch can identify us.
+    f.seek(0)
+    f.truncate()
+    f.write(str(os.getpid()))
+    f.flush()
+    _lock_file = f
+    atexit.register(_release_single_instance_lock)
     return f
+
+
+def _release_single_instance_lock():
+    """Drop the lock and clear our PID. Safe to call multiple times."""
+    global _lock_file
+    if _lock_file is None:
+        return
+    try:
+        _lock_file.seek(0)
+        _lock_file.truncate()
+        fcntl.flock(_lock_file, fcntl.LOCK_UN)
+        _lock_file.close()
+    except Exception:
+        pass
+    _lock_file = None
+
+
+def _lock_holder_pid():
+    """PID currently recorded in the lock file, or None if unreadable/empty."""
+    try:
+        with open(_LOCK_PATH) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
 
 
 class WisperFreeApp(rumps.App):
@@ -141,22 +175,17 @@ class WisperFreeApp(rumps.App):
         # tap when the process (re)launches. So if we start up untrusted, watch
         # for the grant and relaunch ourselves the moment it lands — otherwise
         # the hotkey stays dead until the user manually quits & reopens.
-        self._was_trusted = self.engine.trusted() is True
         self._relaunching = False
 
         if load_state().get("onboarded"):
             # Returning user: start the engine now (loads the model, grabs the
             # hotkey).
             self.engine.start()
-            self._maybe_warn_accessibility()
         else:
             # First launch: run onboarding. The engine is started — with the
             # model the user picks there — once onboarding finishes (server.py),
             # so we don't download the default model before they've chosen.
             webbrowser.open(f"{self._url}/onboarding")
-
-        # Fire a one-shot "ready" notification the first time the engine loads.
-        self._ready_announced = False
 
         # Poll engine state on the main thread (AppKit-safe) and reflect it.
         self._poller = rumps.Timer(self._refresh, 0.4)
@@ -173,38 +202,12 @@ class WisperFreeApp(rumps.App):
             label = f"Error: {self.engine.last_error[:40]}"
         self.status_item.title = label
 
-        # Announce readiness once the model has finished loading.
-        if not self._ready_announced and self.engine.ready and state == IDLE:
-            self._ready_announced = True
-            self._announce_ready()
-
-    def _announce_ready(self):
-        key = self.engine.hotkey_name
-        if self.engine.trusted() is False:
-            # The hotkey listener won't get events until Accessibility is active,
-            # which requires a relaunch after the grant — say so explicitly.
-            _notify(
-                "Wisper Free loaded — one more step",
-                "Quit & reopen for the hotkey to work",
-                "Accessibility must be active for the global hotkey. Quit "
-                "Wisper Free (🎙️ → Quit) and reopen it once.",
-            )
-        else:
-            _notify(
-                "Wisper Free is ready",
-                f"Hold {key} to talk",
-                "Hold your hotkey anywhere, speak, then release — your words "
-                "paste into the focused app.",
-            )
-
     # --------------------------------------------------------------- handlers
     def _on_pick_model(self, sender):
         for repo, item in self._model_items.items():
             item.state = 1 if item is sender else 0
         save_state(model=sender.repo)
         self.engine.set_model(sender.repo)
-        _notify("Wisper Free", "Model switched",
-                f"Now using {sender.repo.split('/')[-1]}")
 
     def _open_dashboard(self, _):
         webbrowser.open(f"{self._url}/dashboard")
@@ -234,74 +237,103 @@ class WisperFreeApp(rumps.App):
                     os.remove(STATE_PATH)
             except Exception:
                 pass
-            _notify("Wisper Free", "Signed out",
-                    "Preferences reset to defaults.")
 
     def _quit(self, _):
         try:
             self.engine.stop()
         except Exception:
             pass
+        _release_single_instance_lock()
         rumps.quit_application()
 
     # ----------------------------------------------------------- permissions
     def _check_accessibility_grant(self):
-        """If we started untrusted and the user has now granted Accessibility,
-        relaunch so the global-hotkey event tap picks it up."""
-        if self._was_trusted or self._relaunching:
+        """The global-hotkey event tap only works if it was created by a trusted
+        process. If the engine's tap was created while untrusted (e.g. during
+        onboarding) and Accessibility is now granted, relaunch once so the new
+        process creates a live tap. Driven by the tap's own trust state — not a
+        latched flag — so it fires whether the grant landed before or after the
+        engine started."""
+        if self._relaunching:
             return
-        if self.engine.trusted() is not True:
-            return
-        # Only auto-relaunch once the engine is live (don't yank the app out from
-        # under someone mid-onboarding). Mark trusted so we never loop on it.
-        self._was_trusted = True
         if not getattr(self.engine, "started", False):
-            return
-        self._relaunch_for_accessibility()
+            return  # tap not created yet; nothing to fix
+        if self.engine.hotkey_tap_dead() and self.engine.trusted() is True:
+            self._relaunch_for_accessibility()
 
     def _relaunch_for_accessibility(self):
         app = _app_bundle_path()
         if app is None:
             # Dev run (not a .app bundle): can't relaunch ourselves cleanly, so
-            # just tell the user to do it once.
-            _notify(
-                "Wisper Free — finish setup",
-                "Quit & reopen for the hotkey to work",
-                "Accessibility is granted. Quit Wisper Free (🎙️ → Quit) and "
-                "reopen it once so the global hotkey takes effect.",
-            )
+            # the user must quit & reopen once for the hotkey to take effect.
             return
         self._relaunching = True
-        _notify(
-            "Wisper Free is reopening",
-            "Activating your hotkey",
-            "Accessibility granted — restarting once so the global hotkey "
-            "works.",
-        )
-        # Reopen after this process dies (which frees the single-instance lock).
-        subprocess.Popen(["/bin/sh", "-c", f'sleep 1; open "{app}"'])
+        # Reopen only AFTER this process has fully exited, so the new instance
+        # never races the single-instance lock (which produced the spurious
+        # "already running" alert). Poll our own PID, then open the bundle.
+        pid = os.getpid()
+        subprocess.Popen([
+            "/bin/sh", "-c",
+            f'while /bin/kill -0 {pid} 2>/dev/null; do sleep 0.2; done; '
+            f'sleep 0.3; /usr/bin/open "{app}"',
+        ])
         self._quit(None)
-
-    def _maybe_warn_accessibility(self):
-        trusted = self.engine.trusted()
-        if trusted is False:
-            _notify(
-                "Wisper Free needs Accessibility",
-                "Enable it for the global hotkey & auto-paste",
-                "System Settings → Privacy & Security → Accessibility → enable "
-                "this app, then quit & reopen.",
-            )
 
 
 def main():
     lock = _acquire_single_instance_lock()
     if lock is None:
+        _handle_existing_instance()
+        return
+    # An unclean exit (SIGTERM from the "Quit the other instance" button below,
+    # or a crash) should still free the lock for the next launch.
+    signal.signal(signal.SIGTERM, lambda *_: (_release_single_instance_lock(), os._exit(0)))
+    WisperFreeApp().run()
+
+
+def _handle_existing_instance():
+    """Another copy already holds the hotkey lock. It's a menu-bar app with no
+    Dock icon, so guide the user to it — and offer to quit it (we know its PID)
+    so this launch can take over."""
+    pid = _lock_holder_pid()
+    other_alive = pid is not None and _pid_alive(pid)
+    if other_alive:
+        resp = rumps.alert(
+            "Wisper Free is already running",
+            "It runs in the menu bar (the 🎙️ icon, top-right) with no Dock icon, "
+            "so it stays open even after closing its windows.\n\n"
+            "Quit it from 🎙️ → Quit, or quit it now and let this copy take over.",
+            ok="Quit the other instance",
+            cancel="OK",
+        )
+        if resp == 1:  # "Quit the other instance"
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+            rumps.alert(
+                "Wisper Free",
+                "Asked the other instance to quit. Open Wisper Free again to "
+                "start fresh.",
+            )
+    else:
+        # PID gone but lock still reported held (shouldn't happen with flock,
+        # but be defensive): tell the user to retry.
         rumps.alert(
             "Wisper Free is already running",
-            "Another instance (menu-bar or terminal) already holds the hotkey.",
+            "Another instance (menu-bar or terminal) holds the hotkey. If you "
+            "just quit it, wait a moment and reopen.",
         )
-        return
-    WisperFreeApp().run()
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 if __name__ == "__main__":

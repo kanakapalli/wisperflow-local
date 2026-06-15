@@ -1,5 +1,20 @@
-.venv/
+# Python
 __pycache__/
 *.pyc
+*.pyo
+.venv/
+venv/
+
+# Environment / secrets
 .env
+
+# macOS
 .DS_Store
+
+# PyInstaller build output
+build/
+dist/
+*.spec.bak
+
+# Editor / local
+*.log

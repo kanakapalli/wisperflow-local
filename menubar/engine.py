@@ -12,9 +12,9 @@ import threading
 import time
 from pathlib import Path
 
-# Reuse the existing project modules (root) + sibling modules (this folder).
+# Reuse the original modules (../experiment) + sibling modules (this folder).
 _HERE = Path(__file__).resolve().parent
-for _p in (str(_HERE.parent), str(_HERE)):
+for _p in (str(_HERE.parent / "experiment"), str(_HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -22,10 +22,16 @@ from pynput import keyboard  # noqa: E402
 
 from cleanup import Cleaner  # noqa: E402
 from inject import is_trusted, paste_text  # noqa: E402
+import media  # noqa: E402
 from model_picker import ensure_downloaded, resolve_repo  # noqa: E402
 from recorder import Recorder  # noqa: E402
-from sounds import play as play_sound  # noqa: E402
+import sounds  # noqa: E402
 from transcriber import Transcriber  # noqa: E402
+
+# Play the menu-bar app's OWN copy of the cues (menubar/sounds), not the
+# experiment one. No-op in a frozen bundle (cues bundled at a fixed path).
+sounds.set_dir(_HERE / "sounds")
+play_sound = sounds.play
 
 import history  # noqa: E402
 from settings import get_settings  # noqa: E402
@@ -56,6 +62,10 @@ class DictationEngine:
         self.language = s["language"] or None
         self.inject = bool(s["inject_text"])
         self.play_sounds = bool(s["play_sounds"])
+        self.sound_volume = float(s["sound_volume"])
+        sounds.set_volume(self.sound_volume)
+        self.pause_media = bool(s["pause_media"])
+        self._media = media.MediaController()
         self.partial_interval = float(s["partial_interval"])
         from config import CONFIG
 
@@ -75,6 +85,11 @@ class DictationEngine:
         self._build_lock = threading.Lock()
         self._listener: keyboard.Listener | None = None
         self._hotkey = self._resolve_hotkey(self.hotkey_name)
+        # Whether Accessibility was active when the global-hotkey event tap was
+        # created. macOS only delivers global key events to a tap that was made
+        # by a trusted process; a tap created while untrusted stays dead even
+        # after the grant lands, until the process relaunches.
+        self._tap_trusted = False
 
     # ------------------------------------------------------------------ state
     def _set_state(self, state: str) -> None:
@@ -172,6 +187,9 @@ class DictationEngine:
         self.language = s["language"] or None
         self.inject = bool(s["inject_text"])
         self.play_sounds = bool(s["play_sounds"])
+        self.sound_volume = float(s["sound_volume"])
+        sounds.set_volume(self.sound_volume)
+        self.pause_media = bool(s["pause_media"])
         self.partial_interval = float(s["partial_interval"])
         self._ollama_model = s["ollama_model"]
         self._rebuild_cleaner()
@@ -201,10 +219,17 @@ class DictationEngine:
     def _start_listener(self) -> None:
         if self._listener is not None:
             return
+        # Record trust at the moment the tap is created (see _tap_trusted).
+        self._tap_trusted = is_trusted() is True
         self._listener = keyboard.Listener(
             on_press=self._on_press, on_release=self._on_release
         )
         self._listener.start()
+
+    def hotkey_tap_dead(self) -> bool:
+        """True if the hotkey event tap exists but was created while untrusted,
+        so it will never receive key events until the process relaunches."""
+        return self._listener is not None and not self._tap_trusted
 
     def _stop_listener(self) -> None:
         if self._listener is not None:
@@ -224,8 +249,18 @@ class DictationEngine:
 
     # -------------------------------------------------------------- recording
     def _start_recording(self) -> None:
-        if self._recording or not self.ready:
+        if self._recording:
             return
+        if not self.ready:
+            # Hotkey works but the engine isn't usable yet (model still loading
+            # or errored). The menu-bar icon reflects that state; drop the press.
+            return
+        if self.pause_media:
+            # Synchronous and BEFORE the start cue: pause() reads whether audio is
+            # actually playing on the output device, so it must run before our own
+            # cue plays (the cue would otherwise read as "playing"). The
+            # MediaRemote send is sub-millisecond, so it won't clip the first word.
+            self._media.pause()
         if self.play_sounds:
             play_sound("start.mp3")
         self._recording = True
@@ -259,6 +294,9 @@ class DictationEngine:
             self._recording = False
             self._stop_partials.set()
             audio = self.recorder.stop()
+            # Resume music the moment recording stops (don't wait for the
+            # transcribe/clean/paste that follows). No-op unless we paused it.
+            threading.Thread(target=self._media.resume, daemon=True).start()
             if self.play_sounds:
                 play_sound("end.mp3")
             if self._partial_thread:

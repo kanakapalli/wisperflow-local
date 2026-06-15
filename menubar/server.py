@@ -15,9 +15,9 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# Root (config, state, …) + this folder (history, settings, …) on sys.path.
+# ../experiment (config, state, …) + this folder (history, settings, …) on sys.path.
 _HERE = Path(__file__).resolve().parent
-for _p in (str(_HERE.parent), str(_HERE)):
+for _p in (str(_HERE.parent / "experiment"), str(_HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -145,6 +145,19 @@ input:focus,select:focus{outline:none;border-color:var(--brand)}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:#cdd5e6}
 .btn.danger{background:var(--danger);color:#fff}
 .btn:disabled{opacity:.5;cursor:default}
+/* permission badges */
+.perm-badge{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:550;
+  background:#1b2230;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.perm-badge .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.perm-badge.ok{color:var(--ok)} .perm-badge.ok .dot{background:var(--ok)}
+.perm-badge.warn{color:var(--warn)} .perm-badge.warn .dot{background:var(--warn)}
+.perm-badge.bad{color:var(--danger)} .perm-badge.bad .dot{background:var(--danger)}
+/* range slider */
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;
+  background:#2b3346;min-width:200px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;
+  border-radius:50%;background:var(--brand);cursor:pointer;border:2px solid #0e121b}
+.vol-val{min-width:42px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 /* danger zone */
 .card.danger{border-color:rgba(255,107,107,.45)}
 .card.danger .group-label{color:var(--danger)}
@@ -315,6 +328,13 @@ def _settings_html(saved: bool = False) -> str:
     <div class="field"><div class="lbl"><b>Hotkey</b><small>Hold this key to record</small></div>{_hotkey_select(s['hotkey'])}</div>
     <div class="field"><div class="lbl"><b>Auto-paste</b><small>Paste into the focused app (Cmd+V) when you finish</small></div>{_switch('inject_text', s['inject_text'])}</div>
     <div class="field"><div class="lbl"><b>Sounds</b><small>Play a cue on record start/stop</small></div>{_switch('play_sounds', s['play_sounds'])}</div>
+    <div class="field"><div class="lbl"><b>Pause music</b><small>Pause Music/Spotify while recording, resume when you stop</small></div>{_switch('pause_media', s['pause_media'])}</div>
+    <div class="field"><div class="lbl"><b>Sound volume</b><small>Loudness of the start/stop cues</small></div>
+      <input type="range" name="sound_volume" min="0" max="1" step="0.05" value="{float(s['sound_volume'])}"
+        oninput="document.getElementById('vol-val').textContent=Math.round(this.value*100)+'%'">
+      <span class="vol-val" id="vol-val">{round(float(s['sound_volume'])*100)}%</span>
+      <button class="btn ghost" type="button" onclick="previewSound()">▶ Test</button>
+    </div>
   </div>
 
   <div class="group-label">Cleanup &amp; Startup</div>
@@ -328,6 +348,21 @@ def _settings_html(saved: bool = False) -> str:
     <a class="btn ghost" href="/onboarding">Re-run setup</a></div>
 </form>
 <p class="muted" style="font-size:13px">Model &amp; hotkey changes take a moment to apply while things reload.</p>
+
+<div class="group-label">Permissions</div>
+<div class="card">
+  <div class="field"><div class="lbl"><b>Microphone</b><small>Required to hear what you say</small></div>
+    <span class="perm-badge" id="perm-mic"><span class="dot"></span>Checking…</span>
+    <button class="btn ghost" type="button" onclick="openPerm('mic')">Open Settings</button></div>
+  <div class="field"><div class="lbl"><b>Accessibility</b><small>Required for the global hotkey &amp; auto-paste</small></div>
+    <span class="perm-badge" id="perm-ax"><span class="dot"></span>Checking…</span>
+    <button class="btn ghost" type="button" onclick="openPerm('accessibility')">Open Settings</button></div>
+  <div class="actions">
+    <button class="btn secondary" type="button" onclick="refreshPerms(true)">↻ Refresh permissions</button>
+    <span class="muted" id="perm-refreshed" style="font-size:13px"></span>
+  </div>
+</div>
+{_PERMS_JS}
 
 <div class="group-label">Danger zone</div>
 <div class="card danger">
@@ -346,6 +381,44 @@ def _settings_html(saved: bool = False) -> str:
 </div>
 """
     return _page("Settings", "settings", body)
+
+
+_PERMS_JS = """
+<script>
+function permBadge(id,cls,label){
+  const el=document.getElementById(id);if(!el)return;
+  el.className='perm-badge '+cls;
+  el.innerHTML='<span class="dot"></span>'+label;
+}
+async function refreshPerms(manual){
+  try{
+    const j=await(await fetch('/api/permissions')).json();
+    if(j.mic==='granted')permBadge('perm-mic','ok','Granted');
+    else if(j.mic==='denied')permBadge('perm-mic','bad','Denied');
+    else if(j.mic==='unknown')permBadge('perm-mic','warn','Unknown');
+    else permBadge('perm-mic','warn','Not granted');
+    if(j.accessibility===true)permBadge('perm-ax','ok','Granted');
+    else permBadge('perm-ax','bad','Not granted');
+    if(manual){const t=document.getElementById('perm-refreshed');
+      t.textContent='Last checked '+new Date().toLocaleTimeString();}
+  }catch(e){
+    permBadge('perm-mic','warn','Error');permBadge('perm-ax','warn','Error');
+  }
+}
+async function openPerm(which){
+  await fetch('/api/permissions/'+which,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({open:true})}).catch(()=>{});
+  setTimeout(()=>refreshPerms(true),900);
+}
+async function previewSound(){
+  const v=document.querySelector('input[name=sound_volume]').value;
+  await fetch('/api/play-sound',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({volume:Number(v)})}).catch(()=>{});
+}
+document.addEventListener('DOMContentLoaded',()=>{refreshPerms(false);
+  setInterval(()=>refreshPerms(false),4000);});
+</script>
+"""
 
 
 _UNINSTALL_JS = """
@@ -430,31 +503,31 @@ function startDownloadPolling(){
   if(dlTimer)return;pollDownload();dlTimer=setInterval(pollDownload,800);
 }
 // --- permissions ---
-function setBadge(id,btnId,ok,denied){
+function setBadge(id,btnId,ok,denied,deniedMsg){
   const el=document.getElementById(id),btn=document.getElementById(btnId);
   if(ok){el.className='ob-status ok';el.textContent='✓ Granted — you\\'re all set';
     if(btn){btn.textContent='✓ Enabled';btn.disabled=true;}}
   else if(denied){el.className='ob-status warn';
-    el.textContent='Denied — toggle it on in System Settings, then come back here';
+    el.textContent=deniedMsg||'Denied — toggle it on in System Settings, then come back here';
     if(btn){btn.disabled=false;}}
   else{el.className='ob-status';el.textContent='Not granted yet';if(btn)btn.disabled=false;}
 }
 async function refreshPerms(){
   try{const j=await(await fetch('/api/permissions')).json();
-    setBadge('mic-status','mic-btn',j.mic==='granted',j.mic==='denied');
+    setBadge('mic-status','mic-btn',j.mic==='granted',j.mic==='denied',
+      'Denied — click “Allow microphone” again to reset it and show the prompt');
     setBadge('ax-status','ax-btn',j.accessibility===true,false);}catch(e){}
 }
-async function grantMic(){document.getElementById('mic-status').textContent='Requesting…';
-  await fetch('/api/permissions/mic',{method:'POST'});setTimeout(refreshPerms,900);}
+async function grantMic(){const st=document.getElementById('mic-status');
+  st.className='ob-status';st.textContent='Requesting…';
+  try{const j=await(await fetch('/api/permissions/mic',{method:'POST'})).json();
+    if(j&&j.needs_restart){st.className='ob-status warn';
+      st.textContent='Microphone was previously blocked. I’ve reset it — now quit Wisper Free (🎙️ menu → Quit) and reopen it, then click “Allow microphone” again.';
+      return;}
+  }catch(e){}
+  setTimeout(refreshPerms,900);}
 async function grantAx(){document.getElementById('ax-status').textContent='Opening System Settings…';
   await fetch('/api/permissions/accessibility',{method:'POST'});setTimeout(refreshPerms,900);}
-async function testNotif(){const st=document.getElementById('nt-status');
-  st.className='ob-status';st.textContent='Sending…';
-  try{await fetch('/api/permissions/notifications',{method:'POST'});
-    st.className='ob-status ok';st.textContent='✓ Test sent — if you saw it (and heard it), you\\'re set';}
-  catch(e){st.className='ob-status warn';st.textContent='Could not send — open Notification settings and enable Wisper Free';}}
-async function openNotifSettings(){await fetch('/api/permissions/notifications',{method:'POST',
-  headers:{'Content-Type':'application/json'},body:JSON.stringify({open:true})}).catch(()=>{});}
 setInterval(refreshPerms,2500);
 async function refreshLogin(){
   const r=await fetch('/api/login-item');const j=await r.json();
@@ -531,13 +604,13 @@ def _onboarding_html() -> str:
     body = f"""
 <div class="ob">
   <div class="logo">🎙️</div>
-  <div class="steps-dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="steps-dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
   <form method="post" action="/onboarding">
   <!-- Step 1: model -->
   <div class="ob-step">
     <div class="ob-card">
-      <span class="pill">Step 1 of 8</span>
+      <span class="pill">Step 1 of 7</span>
       <div class="ic">🧠</div>
       <h2>Choose your transcription model</h2>
       <p>Bigger models are more accurate but larger to download and a touch slower.
@@ -551,7 +624,7 @@ def _onboarding_html() -> str:
   <!-- Step 2: menu bar -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 2 of 8</span>
+      <span class="pill">Step 2 of 7</span>
       <div class="ic">🧭</div>
       <h2>Wisper Free lives in your menu bar</h2>
       <p>Look at the top-right of your screen for the <b>🎙️ icon</b>.
@@ -565,7 +638,7 @@ def _onboarding_html() -> str:
   <!-- Step 3: microphone -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 3 of 8</span>
+      <span class="pill">Step 3 of 7</span>
       <div class="ic">🎤</div>
       <h2>Allow microphone access</h2>
       <p>Wisper Free needs your microphone to hear what you say. Audio is processed
@@ -580,7 +653,7 @@ def _onboarding_html() -> str:
   <!-- Step 4: accessibility -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 4 of 8</span>
+      <span class="pill">Step 4 of 7</span>
       <div class="ic">🔑</div>
       <h2>Enable Accessibility</h2>
       <p>This lets Wisper Free use the global hotkey and paste text into any app.
@@ -594,28 +667,10 @@ def _onboarding_html() -> str:
     </div>
   </div>
 
-  <!-- Step 5: notifications -->
+  <!-- Step 5: hotkey -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 5 of 8</span>
-      <div class="ic">🔔</div>
-      <h2>Allow notifications &amp; sounds</h2>
-      <p>Wisper Free uses notifications (with a sound) to confirm model switches
-      and surface errors. Send a test alert — if macOS asks, choose <b>Allow</b>.</p>
-      <button type="button" class="btn" id="nt-btn" onclick="testNotif()">Send test notification</button>
-      <div class="ob-status" id="nt-status">No test sent yet</div>
-      <p class="muted" style="margin-top:12px;font-size:12.5px">Didn't see it? Open
-      <a href="#" onclick="openNotifSettings();return false">Notification settings</a>
-      and enable Wisper Free.</p>
-      <div class="ob-nav"><button type="button" class="btn ghost" onclick="back()">← Back</button>
-        <button type="button" class="btn" onclick="next()">Continue →</button></div>
-    </div>
-  </div>
-
-  <!-- Step 6: hotkey -->
-  <div class="ob-step hidden">
-    <div class="ob-card">
-      <span class="pill">Step 6 of 8</span>
+      <span class="pill">Step 5 of 7</span>
       <div class="ic">⌨️</div>
       <h2>Choose your hold-to-talk key</h2>
       <p>Hold this key, speak, release. Pick something you won't press by accident —
@@ -630,10 +685,10 @@ def _onboarding_html() -> str:
     </div>
   </div>
 
-  <!-- Step 7: login item -->
+  <!-- Step 6: login item -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 7 of 8</span>
+      <span class="pill">Step 6 of 7</span>
       <div class="ic">🚀</div>
       <h2>Start Wisper Free at login</h2>
       <p>Have Wisper Free launch automatically when you log in, so it's always
@@ -645,10 +700,10 @@ def _onboarding_html() -> str:
     </div>
   </div>
 
-  <!-- Step 8: download progress -> success (final) -->
+  <!-- Step 7: download progress -> success (final) -->
   <div class="ob-step hidden">
     <div class="ob-card">
-      <span class="pill">Step 8 of 8</span>
+      <span class="pill">Step 7 of 7</span>
       <!-- shown while the model is still downloading -->
       <div id="dl-view">
         <div class="ic">⬇️</div>
@@ -760,34 +815,62 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/permissions/mic":
-            if permissions.mic_status() != "granted":
-                permissions.request_mic()
-                # If already denied, the prompt won't reappear — open Settings.
-                if permissions.mic_status() == "denied":
+            # {"open": true} (from the Settings "Open Settings" button) just
+            # deep-links to the pane; otherwise trigger the request prompt.
+            try:
+                opts = json.loads(raw) if raw else {}
+            except ValueError:
+                opts = {}
+            resp = dict(permissions.status())
+            if opts.get("open"):
+                permissions.open_mic_settings()
+            elif permissions.mic_status() == "denied":
+                # Two macOS facts make a denied mic un-fixable in place:
+                #  1. the consent dialog is never re-presented once denied, and
+                #  2. AVFoundation caches that "denied" for the life of THIS
+                #     process — so even after we clear the record, this running
+                #     instance keeps reporting denied.
+                # So clear the bundle's TCC record and tell the UI the app must
+                # be quit & reopened; the fresh process starts "undetermined" and
+                # can prompt again. (Un-bundled dev: just open Settings.)
+                if permissions.is_bundled() and permissions.reset_mic():
+                    resp["needs_restart"] = True
+                else:
                     permissions.open_mic_settings()
-            self._json(permissions.status())
+            elif permissions.mic_status() != "granted":
+                permissions.request_mic()
+                # If it flipped to denied, the prompt won't reappear — surface the
+                # quit & reopen path (reset on the next click).
+                if permissions.mic_status() == "denied":
+                    resp["mic"] = "denied"
+            self._json(resp)
             return
 
         if path == "/api/permissions/accessibility":
-            if not permissions.accessibility_status():
-                permissions.prompt_accessibility()
-                permissions.open_accessibility_settings()
-            self._json(permissions.status())
-            return
-
-        if path == "/api/permissions/notifications":
-            # Posting a test notification also triggers the first-time
-            # "allow notifications" prompt; we can't reliably read the grant,
-            # so this is best-effort (no status to report back). With
-            # {"open": true} we instead deep-link to the Notifications pane.
             try:
                 opts = json.loads(raw) if raw else {}
             except ValueError:
                 opts = {}
             if opts.get("open"):
-                permissions.open_notification_settings()
-            else:
-                permissions.test_notification()
+                permissions.open_accessibility_settings()
+            elif not permissions.accessibility_status():
+                permissions.prompt_accessibility()
+                permissions.open_accessibility_settings()
+            self._json(permissions.status())
+            return
+
+        if path == "/api/play-sound":
+            try:
+                opts = json.loads(raw) if raw else {}
+            except ValueError:
+                opts = {}
+            vol = opts.get("volume")
+            try:
+                import sounds
+
+                sounds.play("start.mp3", volume=None if vol is None else float(vol))
+            except Exception:
+                pass
             self._json({"ok": True})
             return
 
@@ -815,9 +898,11 @@ class _Handler(BaseHTTPRequestHandler):
                 "hotkey": form.get("hotkey", ["alt_r"])[0],
                 "language": form.get("language", [""])[0],
                 "partial_interval": form.get("partial_interval", ["1.2"])[0],
+                "sound_volume": form.get("sound_volume", [get_settings()["sound_volume"]])[0],
                 "cleanup": "cleanup" in form,
                 "inject_text": "inject_text" in form,
                 "play_sounds": "play_sounds" in form,
+                "pause_media": "pause_media" in form,
             }
             update_settings(**payload)
             # Login item toggle (separate from persisted settings).

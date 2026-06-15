@@ -210,6 +210,9 @@ def _acquire_single_instance_lock():
     except OSError:
         f.close()
         return None
+    # Stamp our PID so the menu-bar app can identify (and offer to quit) us.
+    f.write(str(os.getpid()))
+    f.flush()
     return f  # caller keeps this referenced for the process lifetime
 
 
