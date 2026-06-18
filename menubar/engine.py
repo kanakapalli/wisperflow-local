@@ -85,6 +85,10 @@ class DictationEngine:
         self._build_lock = threading.Lock()
         self._listener: keyboard.Listener | None = None
         self._hotkey = self._resolve_hotkey(self.hotkey_name)
+        # Physical hotkey state, so press/release handlers can run off the
+        # listener thread without racing (see _on_press / _on_release).
+        self._key_lock = threading.Lock()
+        self._key_held = False
         # Whether Accessibility was active when the global-hotkey event tap was
         # created. macOS only delivers global key events to a tap that was made
         # by a trusted process; a tap created while untrusted stays dead even
@@ -131,6 +135,24 @@ class DictationEngine:
         except Exception as exc:  # pragma: no cover - best effort
             self.last_error = str(exc)
             self._set_state(ERROR)
+
+    def restart_listener(self) -> None:
+        """Recreate the global-hotkey listener and clear any stuck state.
+
+        A manual recovery for the cases where the OS event tap stops delivering
+        events or a recording got stranded — used by the menu's Refresh action."""
+        self._stop_listener()
+        # Drop any half-finished recording so the next press starts clean.
+        self._stop_partials.set()
+        with self._key_lock:
+            self._key_held = False
+        self._recording = False
+        try:
+            self.recorder.stop()
+        except Exception:
+            pass
+        self._start_listener()
+        self._set_state(IDLE if self.ready else self.state)
 
     def stop(self) -> None:
         self._stop_listener()
@@ -209,12 +231,35 @@ class DictationEngine:
             self._start_listener()
 
     # ----------------------------------------------------------------- hotkey
+    # macOS/pynput sometimes reports a modifier's release as the side-agnostic
+    # variant (e.g. a right-Option *press* is `alt_r` but its *release* arrives
+    # as `alt`), so an exact `==` match would miss the release and the recording
+    # would never stop. Treat all variants of one modifier as the same hotkey.
+    _MODIFIER_ALIASES = [
+        {"alt", "alt_l", "alt_r", "alt_gr"},
+        {"ctrl", "ctrl_l", "ctrl_r"},
+        {"shift", "shift_l", "shift_r"},
+        {"cmd", "cmd_l", "cmd_r"},
+    ]
+
     @staticmethod
     def _resolve_hotkey(name: str):
         try:
             return getattr(keyboard.Key, name)
         except AttributeError:
             return keyboard.KeyCode.from_char(name)
+
+    def _key_matches(self, key) -> bool:
+        """Whether a pressed/released key is our hotkey, tolerant of the
+        left/right/side-agnostic modifier variants pynput may report."""
+        token = getattr(key, "name", None) or getattr(key, "char", None)
+        if token is None:
+            return False
+        target = self.hotkey_name
+        for group in self._MODIFIER_ALIASES:
+            if target in group:
+                return token in group
+        return token == target
 
     def _start_listener(self) -> None:
         if self._listener is not None:
@@ -240,12 +285,26 @@ class DictationEngine:
             self._listener = None
 
     def _on_press(self, key):
-        if key == self._hotkey:
-            self._start_recording()
+        # Keep this callback fast and non-blocking: it runs on the Quartz event
+        # tap thread, and macOS DISABLES the tap if the callback is slow (which
+        # would drop the release and strand the recording). Dispatch the actual
+        # work — which includes a possibly-slow media pause — to a worker thread.
+        if not self._key_matches(key):
+            return
+        with self._key_lock:
+            if self._key_held:  # ignore auto-repeat while held
+                return
+            self._key_held = True
+        threading.Thread(target=self._start_recording, daemon=True).start()
 
     def _on_release(self, key):
-        if key == self._hotkey:
-            threading.Thread(target=self._stop_and_process, daemon=True).start()
+        if not self._key_matches(key):
+            return
+        with self._key_lock:
+            if not self._key_held:
+                return
+            self._key_held = False
+        threading.Thread(target=self._stop_and_process, daemon=True).start()
 
     # -------------------------------------------------------------- recording
     def _start_recording(self) -> None:
@@ -256,10 +315,11 @@ class DictationEngine:
             # or errored). The menu-bar icon reflects that state; drop the press.
             return
         if self.pause_media:
-            # Synchronous and BEFORE the start cue: pause() reads whether audio is
-            # actually playing on the output device, so it must run before our own
-            # cue plays (the cue would otherwise read as "playing"). The
-            # MediaRemote send is sub-millisecond, so it won't clip the first word.
+            # BEFORE the start cue: the CoreAudio fallback in pause() reads whether
+            # the output device is running, so it must run before our own cue plays
+            # (the cue would otherwise read as "playing"). This can briefly block on
+            # the MediaRemote now-playing query, which is why _start_recording runs
+            # on a worker thread rather than the Quartz event-tap thread.
             self._media.pause()
         if self.play_sounds:
             play_sound("start.mp3")
@@ -269,6 +329,11 @@ class DictationEngine:
         self._set_state(RECORDING)
         self._partial_thread = threading.Thread(target=self._partial_loop, daemon=True)
         self._partial_thread.start()
+        # Reconcile a fast tap: if the key was released while we were still
+        # starting up (the release handler ran before _recording was set, so its
+        # stop was a no-op), stop now so we don't record forever.
+        if not self._key_held:
+            threading.Thread(target=self._stop_and_process, daemon=True).start()
 
     def _partial_loop(self) -> None:
         last = ""
@@ -310,7 +375,9 @@ class DictationEngine:
             return
         self._set_state(TRANSCRIBING)
         try:
+            _t0 = time.time()
             text = self.transcriber.transcribe_final(audio)
+            took = time.time() - _t0
         except Exception as exc:  # pragma: no cover
             self.last_error = str(exc)
             self._set_state(ERROR)
@@ -327,7 +394,7 @@ class DictationEngine:
             text = new
 
         self.last_text = text
-        history.add(text, model=self.model_repo, cleaned=cleaned)
+        history.add(text, model=self.model_repo, cleaned=cleaned, duration=dur, took=took)
         try:
             self._on_transcript(text)
         except Exception:

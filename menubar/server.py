@@ -109,9 +109,9 @@ h2{font-size:17px;font-weight:650;margin:0}
 .badge{background:#1b2230;border-radius:6px;padding:2px 8px;font-size:11.5px}
 .badge.ok{background:rgba(67,210,127,.15);color:var(--ok)}
 .entry .text{white-space:pre-wrap;word-wrap:break-word}
-.entry .copy{margin-left:auto;color:var(--muted);cursor:pointer;font-size:12px;
-  background:#1b2230;border:0;border-radius:6px;padding:3px 9px}
-.entry .copy:hover{color:#fff}
+.entry .copy{margin-left:auto;color:var(--text);cursor:pointer;font-size:14px;font-weight:600;
+  background:#26304a;border:1px solid var(--line);border-radius:9px;padding:7px 18px;transition:.12s}
+.entry .copy:hover{color:#fff;background:var(--brand);border-color:var(--brand)}
 .empty{text-align:center;color:var(--muted);padding:70px 0}
 .empty .big{font-size:42px;margin-bottom:10px}
 /* settings */
@@ -210,7 +210,7 @@ def _page(title: str, active: str, body: str, nav: bool = True) -> str:
         def tab(name, label):
             cls = "active" if name == active else ""
             return f'<a class="{cls}" href="/{name}">{label}</a>'
-        tabs = (f'<nav class="tabs">{tab("dashboard","📊 Dashboard")}'
+        tabs = (f'<nav class="tabs">{tab("dashboard","📊 History")}'
                 f'{tab("settings","⚙ Settings")}</nav>')
     head = (f'<header><h1>🎙️ Wisper Free</h1>{tabs}</header>'
             if nav else "")
@@ -245,18 +245,25 @@ def _dashboard_html() -> str:
         body = (stat_row + '<div class="empty"><div class="big">🎙️</div>'
                 "<b>No transcripts yet</b><br>Hold your hotkey anywhere and start "
                 "talking — your words will appear here.</div>")
-        return _page("Dashboard", "dashboard", f'<div class="wrap">{body}</div>')
+        return _page("History", "dashboard", f'<div class="wrap">{body}</div>')
 
     rows = []
     for e in entries:
         text = str(e.get("text", ""))
         model = html.escape(str(e.get("model", "")).split("/")[-1])
         badge = ' <span class="badge ok">cleaned</span>' if e.get("cleaned") else ""
+        dur = float(e.get("duration", 0) or 0)
+        took = float(e.get("took", 0) or 0)
+        timing = ""
+        if dur > 0:
+            timing += f'<span class="badge">🎙 {dur:.1f}s rec</span>'
+        if took > 0:
+            timing += f'<span class="badge">⚡ {took:.1f}s run</span>'
         rows.append(
             f'<div class="entry" data-t="{html.escape(text.lower())}">'
             '<div class="meta">'
             f'<span>{html.escape(str(e.get("when","")))}</span>'
-            f'<span class="badge">{model}</span>{badge}'
+            f'<span class="badge">{model}</span>{badge}{timing}'
             f'<button class="copy" data-c="{html.escape(text)}" onclick="cp(this)">Copy</button>'
             f'</div><div class="text">{html.escape(text)}</div></div>'
         )
@@ -266,7 +273,7 @@ def _dashboard_html() -> str:
     search = ('<input class="search" placeholder="Search transcripts…" '
               'oninput="flt(this.value)">')
     body = stat_row + top + search + "".join(rows) + _DASH_JS
-    return _page("Dashboard", "dashboard", f'<div class="wrap">{body}</div>')
+    return _page("History", "dashboard", f'<div class="wrap">{body}</div>')
 
 
 # ------------------------------------------------------------------ Settings

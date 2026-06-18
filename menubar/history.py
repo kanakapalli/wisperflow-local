@@ -30,8 +30,18 @@ def _write(entries: list) -> None:
         json.dump(entries[-MAX_ENTRIES:], f, indent=2)
 
 
-def add(text: str, model: str = "", cleaned: bool = False) -> None:
-    """Append one transcript entry."""
+def add(
+    text: str,
+    model: str = "",
+    cleaned: bool = False,
+    duration: float = 0.0,
+    took: float = 0.0,
+) -> None:
+    """Append one transcript entry.
+
+    ``duration`` is the length of the recording in seconds; ``took`` is how long
+    the transcription model ran in seconds.
+    """
     if not text or not text.strip():
         return
     entries = _read()
@@ -43,6 +53,8 @@ def add(text: str, model: str = "", cleaned: bool = False) -> None:
             "model": model,
             "cleaned": cleaned,
             "chars": len(text.strip()),
+            "duration": round(float(duration), 2),
+            "took": round(float(took), 2),
         }
     )
     _write(entries)

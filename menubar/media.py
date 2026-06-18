@@ -1,10 +1,13 @@
 """Pause now-playing media while dictating, then resume it.
 
 macOS uses Apple's private MediaRemote framework (the same channel as the
-keyboard media keys, so no per-app Automation prompts), gated by CoreAudio's
-"is the default output actually running?" check so an idle player never gets
-spuriously started. On other platforms there's no equivalent prompt-free,
-app-agnostic control, so :class:`MediaController` is a safe no-op.
+keyboard media keys, so no per-app Automation prompts). We gate pausing on
+MediaRemote's own now-playing playback state, so a player that is *paused* (but
+still holding the audio device open) is never spuriously started after
+dictation. If that query is unavailable we fall back to CoreAudio's "is the
+default output actually running?" check. On other platforms there's no
+equivalent prompt-free, app-agnostic control, so :class:`MediaController` is a
+safe no-op.
 
 Everything is best-effort and swallowed on error.
 """
@@ -16,7 +19,18 @@ from backend import IS_MAC
 
 if IS_MAC:
     import ctypes
-    from ctypes import POINTER, byref, c_uint32, c_int32, c_void_p, sizeof
+    from ctypes import (
+        CFUNCTYPE,
+        POINTER,
+        byref,
+        c_bool,
+        c_int32,
+        c_long,
+        c_uint32,
+        c_ulong,
+        c_void_p,
+        sizeof,
+    )
 
     _MR_PATH = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
     _CA_PATH = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio"
@@ -50,6 +64,83 @@ if IS_MAC:
             return bool(lib.MRMediaRemoteSendCommand(cmd, None))
         except Exception:
             return False
+
+    # --- MediaRemote now-playing state --------------------------------------
+    # MRMediaRemoteGetNowPlayingApplicationIsPlaying is async: it takes a
+    # dispatch queue and an Objective-C block invoked with a Boolean. We build a
+    # global block by hand (ctypes can't make ObjC blocks natively) and run it on
+    # a libdispatch global worker queue, then block on an Event so callers stay
+    # synchronous. This reports the actual play/pause state, unlike CoreAudio's
+    # device-running proxy which reads paused-but-open players as "playing".
+
+    _libsys = ctypes.CDLL(None)
+    _BLOCK_INVOKE = CFUNCTYPE(None, c_void_p, c_bool)
+
+    class _BlockDescriptor(ctypes.Structure):
+        _fields_ = [("reserved", c_ulong), ("size", c_ulong)]
+
+    class _Block(ctypes.Structure):
+        _fields_ = [
+            ("isa", c_void_p),
+            ("flags", c_int32),
+            ("reserved", c_int32),
+            ("invoke", _BLOCK_INVOKE),
+            ("descriptor", POINTER(_BlockDescriptor)),
+        ]
+
+    _BLOCK_IS_GLOBAL = 1 << 28
+
+    _mr_isplaying = None
+    _mr_isplaying_lock = threading.Lock()
+
+    def _load_isplaying():
+        global _mr_isplaying
+        with _mr_isplaying_lock:
+            if _mr_isplaying is None:
+                lib = _load()
+                try:
+                    fn = lib.MRMediaRemoteGetNowPlayingApplicationIsPlaying
+                    fn.argtypes = [c_void_p, c_void_p]
+                    fn.restype = None
+                    _libsys.dispatch_get_global_queue.argtypes = [c_long, c_ulong]
+                    _libsys.dispatch_get_global_queue.restype = c_void_p
+                    _mr_isplaying = fn
+                except Exception:
+                    _mr_isplaying = False  # tried and failed
+            return _mr_isplaying or None
+
+    def _now_playing_is_playing(timeout: float = 0.5) -> bool | None:
+        """Whether the now-playing app is actively playing.
+
+        Returns True/False, or None if MediaRemote couldn't answer (so the
+        caller can fall back to a coarser check)."""
+        fn = _load_isplaying()
+        if not fn:
+            return None
+        result: dict[str, bool] = {}
+        done = threading.Event()
+
+        def _cb(_block, playing):
+            result["v"] = bool(playing)
+            done.set()
+
+        # Keep every piece referenced until the block has fired.
+        invoke = _BLOCK_INVOKE(_cb)
+        desc = _BlockDescriptor(0, sizeof(_Block))
+        block = _Block()
+        block.isa = ctypes.addressof(c_void_p.in_dll(_libsys, "_NSConcreteGlobalBlock"))
+        block.flags = _BLOCK_IS_GLOBAL
+        block.reserved = 0
+        block.invoke = invoke
+        block.descriptor = ctypes.pointer(desc)
+        try:
+            queue = _libsys.dispatch_get_global_queue(0, 0)
+            fn(queue, byref(block))
+        except Exception:
+            return None
+        if not done.wait(timeout):
+            return None
+        return result.get("v")
 
     class _AudioObjectPropertyAddress(ctypes.Structure):
         _fields_ = [
@@ -118,9 +209,10 @@ if IS_MAC:
     class MediaController:
         """Pauses now-playing media on ``pause()`` and resumes on ``resume()``.
 
-        Pause only fires when audio is actually playing, and resume only if we
-        successfully paused this dictation. ``pause()`` is fast/synchronous and
-        must run BEFORE our own start cue (the cue would itself read as playing)."""
+        Pause only fires when media is actually playing (per MediaRemote), and
+        resume only if we successfully paused this dictation. ``pause()`` is
+        synchronous and must run BEFORE our own start cue (the cue would itself
+        read as playing under the CoreAudio fallback)."""
 
         def __init__(self) -> None:
             self._lock = threading.Lock()
@@ -130,7 +222,14 @@ if IS_MAC:
             with self._lock:
                 if self._paused:
                     return
-                if not _is_audio_playing():
+                # Prefer MediaRemote's real play/pause state: a paused player can
+                # still hold the output device "running", which CoreAudio reads as
+                # playing — that's what made us resume already-paused music. Only
+                # fall back to CoreAudio when MediaRemote can't answer.
+                playing = _now_playing_is_playing()
+                if playing is None:
+                    playing = _is_audio_playing()
+                if not playing:
                     return
                 self._paused = _send(_CMD_PAUSE)
 

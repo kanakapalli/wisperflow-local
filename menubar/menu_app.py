@@ -5,9 +5,10 @@ A 🎙️ icon lives in the macOS menu bar. Clicking it drops down:
     Status: …                (live engine state)
     Model ▸                  (toggle which Whisper model is active)
     ─────
-    Dashboard                (opens the transcript-history screen in the browser)
+    History                  (opens the transcript-history screen in the browser)
     Settings                 (opens the settings screen in the browser)
     ─────
+    Refresh                  (re-grab the hotkey / clear a stuck recording)
     Logout                   (sign out / reset local preferences)
     Quit
 
@@ -160,10 +161,11 @@ class WisperFreeApp(rumps.App):
             None,
             self.model_menu,
             None,
-            rumps.MenuItem("Dashboard", callback=self._open_dashboard),
+            rumps.MenuItem("History", callback=self._open_dashboard),
             rumps.MenuItem("Settings", callback=self._open_settings),
             rumps.MenuItem("Setup Guide…", callback=self._open_onboarding),
             None,
+            rumps.MenuItem("Refresh", callback=self._refresh_engine),
             rumps.MenuItem("Logout", callback=self._logout),
             rumps.MenuItem("Quit", callback=self._quit),
         ]
@@ -211,6 +213,15 @@ class WisperFreeApp(rumps.App):
 
     def _open_dashboard(self, _):
         webbrowser.open(f"{self._url}/dashboard")
+
+    def _refresh_engine(self, _):
+        """Re-grab the hotkey and clear any stuck recording state."""
+        try:
+            self.engine.apply_settings()
+            self.engine.restart_listener()
+            rumps.notification("Wisper Free", "", "Refreshed — hotkey is ready.")
+        except Exception as exc:
+            rumps.notification("Wisper Free", "Refresh failed", str(exc))
 
     def _open_settings(self, _):
         webbrowser.open(f"{self._url}/settings")
