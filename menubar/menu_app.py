@@ -29,6 +29,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+import pyperclip
 import rumps
 
 # Make both the original modules (../experiment: config, state, …) and this
@@ -42,6 +43,7 @@ for _p in (str(_HERE.parent / "experiment"), str(_HERE)):
 from model_picker import MODELS, resolve_repo  # noqa: E402
 from state import load_state, save_state  # noqa: E402
 
+import history  # noqa: E402
 import server  # noqa: E402
 from engine import (  # noqa: E402
     ERROR,
@@ -161,6 +163,7 @@ class WisperFreeApp(rumps.App):
             None,
             self.model_menu,
             None,
+            rumps.MenuItem("Copy Last Transcript", callback=self._copy_last_transcript),
             rumps.MenuItem("History", callback=self._open_dashboard),
             rumps.MenuItem("Settings", callback=self._open_settings),
             rumps.MenuItem("Setup Guide…", callback=self._open_onboarding),
@@ -210,6 +213,23 @@ class WisperFreeApp(rumps.App):
             item.state = 1 if item is sender else 0
         save_state(model=sender.repo)
         self.engine.set_model(sender.repo)
+
+    def _copy_last_transcript(self, _):
+        """Put the most recent transcript back on the clipboard for a manual
+        paste (handy when the auto-paste landed in the wrong field, or you want
+        to reuse the last thing you dictated)."""
+        entries = history.all_entries(newest_first=True)
+        text = entries[0]["text"] if entries else ""
+        if not text:
+            rumps.notification("Wisper Free", "", "No transcripts yet.")
+            return
+        try:
+            pyperclip.copy(text)
+        except Exception as exc:
+            rumps.notification("Wisper Free", "Couldn't copy", str(exc))
+            return
+        preview = text if len(text) <= 60 else text[:57] + "…"
+        rumps.notification("Wisper Free", "Copied last transcript", preview)
 
     def _open_dashboard(self, _):
         webbrowser.open(f"{self._url}/dashboard")

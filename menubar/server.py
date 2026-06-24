@@ -29,6 +29,11 @@ import uninstall  # noqa: E402
 from settings import get_settings, update_settings  # noqa: E402
 
 try:
+    from backend import BACKEND
+except Exception:  # pragma: no cover
+    BACKEND = "mlx"
+
+try:
     from model_picker import MODELS, resolve_repo
 except Exception:  # pragma: no cover
     MODELS = []
@@ -123,6 +128,32 @@ h2{font-size:17px;font-weight:650;margin:0}
 .field:last-child{border-bottom:none}
 .field .lbl{flex:1}
 .field .lbl b{font-weight:550}
+.eye{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;
+  border-radius:7px;background:#1b2230;border:1px solid var(--line);font-size:12px;
+  margin-left:5px;text-decoration:none;vertical-align:middle;transition:.12s}
+.eye:hover{background:var(--brand);border-color:var(--brand)}
+/* help / docs page */
+.doc{max-width:760px}
+.doc h2{font-size:24px;margin-bottom:6px}
+.doc .lead{color:var(--muted);font-size:15px;margin-bottom:8px}
+.doc h3{font-size:16px;font-weight:650;margin:0 0 4px}
+.doc .step{display:flex;gap:14px;margin-bottom:6px}
+.doc .step .num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);
+  color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.doc .step .body{flex:1}
+.doc .step .body p{color:var(--muted);font-size:13.5px;margin-top:2px}
+.doc code{background:#0e121b;border:1px solid #2b3346;border-radius:6px;padding:2px 7px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:#cfe0ff}
+.doc ul{margin:6px 0 6px 2px;list-style:none}
+.doc ul li{color:var(--muted);font-size:13.5px;padding:3px 0 3px 20px;position:relative}
+.doc ul li:before{content:"•";color:var(--brand2);position:absolute;left:4px}
+.doc .note{background:#101a30;border:1px solid #25324f;border-radius:11px;padding:13px 16px;
+  font-size:13.5px;color:#c7d2ea;margin:4px 0}
+.doc table{width:100%;border-collapse:collapse;margin:4px 0;font-size:13px}
+.doc th,.doc td{text-align:left;padding:8px 10px;border-bottom:1px solid #1b2230}
+.doc th{color:var(--muted);font-weight:600}
+.doc td code{font-size:12px}
+.back-link{display:inline-block;color:var(--muted);font-size:13.5px;margin-bottom:10px}
 .field .lbl small{display:block;color:var(--muted);font-weight:400;font-size:12.5px;margin-top:2px}
 input[type=text],input[type=number],select{background:#0e121b;border:1px solid #2b3346;
   color:var(--text);border-radius:9px;padding:9px 11px;min-width:240px;font-size:14px}
@@ -277,18 +308,139 @@ def _dashboard_html() -> str:
 
 
 # ------------------------------------------------------------------ Settings
+CUSTOM_MODEL_OPT = "__custom__"
+
+
 def _model_select(current: str) -> str:
-    opts = []
     repos = {m["repo"] for m in MODELS}
-    if current not in repos:
-        opts.append(f'<option value="{html.escape(current)}" selected>'
-                    f'{html.escape(current)}</option>')
+    is_custom = bool(current) and current not in repos
+    opts = []
     for m in MODELS:
         sel = " selected" if m["repo"] == current else ""
         opts.append(f'<option value="{html.escape(m["repo"])}"{sel}>'
                     f'{html.escape(m["label"])} — {html.escape(m["size"])} · '
                     f'{html.escape(m["note"])}</option>')
-    return f'<select name="model">{"".join(opts)}</select>'
+    opts.append(f'<option value="{CUSTOM_MODEL_OPT}"'
+                f'{" selected" if is_custom else ""}>'
+                '✏️  Custom Hugging Face repo…</option>')
+    select = (f'<select name="model" id="model-select" onchange="onModelChange()">'
+              f'{"".join(opts)}</select>')
+    custom_val = html.escape(current) if is_custom else ""
+    backend_fmt = "MLX-format" if BACKEND == "mlx" else "CTranslate2 (faster-whisper)"
+    custom = (
+        f'<input type="text" name="model_custom" id="model-custom" value="{custom_val}" '
+        f'placeholder="owner/repo · e.g. mlx-community/whisper-large-v3-turbo" '
+        f'style="{"" if is_custom else "display:none"}">'
+        f'<small class="muted" id="model-custom-note" '
+        f'style="display:{"block" if is_custom else "none"};font-size:12px;margin-top:2px">'
+        f'Any {backend_fmt} Whisper repo on Hugging Face. It downloads on save. '
+        f'<a href="/help/models">Learn how to find one →</a></small>'
+    )
+    return (f'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">'
+            f'{select}{custom}</div>')
+
+
+def _help_models_html() -> str:
+    """Standalone page explaining how to find & use a custom Hugging Face model."""
+    if BACKEND == "mlx":
+        fmt = "MLX"
+        org = "mlx-community"
+        search_url = "https://huggingface.co/models?library=mlx&search=whisper"
+        org_url = "https://huggingface.co/mlx-community?search_models=whisper"
+        fmt_note = ("On Apple Silicon, Wisper Free runs Whisper through Apple’s "
+                    "<b>MLX</b> framework, so the repo must be in <b>MLX format</b>. "
+                    "The easiest source is the <code>mlx-community</code> org, which "
+                    "publishes ready-to-use MLX Whisper conversions.")
+        example = "mlx-community/whisper-large-v3-turbo"
+        good = ["mlx-community/whisper-large-v3-turbo",
+                "mlx-community/whisper-large-v3-mlx",
+                "mlx-community/whisper-medium.en-mlx"]
+    else:
+        fmt = "CTranslate2"
+        org = "Systran"
+        search_url = "https://huggingface.co/models?search=faster-whisper"
+        org_url = "https://huggingface.co/Systran?search_models=faster-whisper"
+        fmt_note = ("On this platform, Wisper Free runs Whisper through "
+                    "<b>faster-whisper</b>, so the repo must be in <b>CTranslate2 "
+                    "format</b>. The <code>Systran</code> org and many "
+                    "<code>faster-whisper</code> conversions work out of the box.")
+        example = "deepdml/faster-whisper-large-v3-turbo-ct2"
+        good = ["Systran/faster-whisper-large-v3",
+                "deepdml/faster-whisper-large-v3-turbo-ct2",
+                "Systran/faster-whisper-medium.en"]
+
+    good_rows = "".join(f"<li><code>{html.escape(g)}</code></li>" for g in good)
+
+    body = f"""
+<div class="wrap doc">
+<a class="back-link" href="/settings">← Back to Settings</a>
+<div class="section-title"><h2>Using a custom Hugging Face model</h2></div>
+<p class="lead">Wisper Free ships with a curated list of Whisper models, but you can
+point it at <b>any compatible model on Hugging Face</b> — for a different size,
+a language-specialised fine-tune, or the very latest release.</p>
+
+<div class="note">{fmt_note}</div>
+
+<div class="group-label">Find a model</div>
+<div class="card">
+  <div class="field"><div class="step"><span class="num">1</span><div class="body">
+    <h3>Open Hugging Face</h3>
+    <p>Browse the {fmt}-compatible Whisper models here:</p>
+    <p><a href="{search_url}" target="_blank" rel="noopener">{search_url}</a><br>
+       <span class="muted">Or browse the <a href="{org_url}" target="_blank" rel="noopener">{org} org</a> directly.</span></p>
+  </div></div></div>
+  <div class="field"><div class="step"><span class="num">2</span><div class="body">
+    <h3>Pick a Whisper model</h3>
+    <p>It must be a <b>Whisper</b> model in <b>{fmt} format</b>. Bigger models
+    (<code>large-v3</code>) are more accurate but slower and larger to download;
+    <code>*-turbo</code> variants are a great speed/accuracy balance;
+    <code>.en</code> variants are English-only and a bit faster.</p>
+  </div></div></div>
+  <div class="field"><div class="step"><span class="num">3</span><div class="body">
+    <h3>Copy the repo id</h3>
+    <p>The repo id is the <code>owner/name</code> shown at the top of the model
+    page (there’s a copy button next to it). For example:
+    <code>{html.escape(example)}</code>.</p>
+  </div></div></div>
+</div>
+
+<div class="group-label">Use it in Wisper Free</div>
+<div class="card">
+  <div class="field"><div class="step"><span class="num">4</span><div class="body">
+    <h3>Paste &amp; save</h3>
+    <p>In <a href="/settings">Settings → Model</a>, choose
+    <b>“✏️ Custom Hugging Face repo…”</b>, paste the <code>owner/name</code> id
+    into the box, and click <b>Save changes</b>. The model downloads once
+    (this can take a few minutes for large models) and then loads automatically.</p>
+  </div></div></div>
+</div>
+
+<div class="group-label">Examples that work</div>
+<div class="card" style="padding:14px 22px">
+  <ul>{good_rows}</ul>
+</div>
+
+<div class="group-label">Good to know</div>
+<div class="card" style="padding:14px 22px">
+  <ul>
+    <li>Only <b>Whisper</b> models in <b>{fmt} format</b> are supported — other
+      architectures (e.g. raw OpenAI <code>.pt</code> checkpoints) won’t load.</li>
+    <li>The download happens once and is cached; switching back to a model you’ve
+      used before is instant.</li>
+    <li>If a repo id is wrong or incompatible, Wisper Free keeps your previous
+      model and shows an error — your setup won’t break.</li>
+    <li>Most Whisper repos are public. <b>Gated</b> or private repos need a Hugging
+      Face token — set <code>HF_TOKEN</code> or run <code>hf auth login</code>.</li>
+  </ul>
+</div>
+
+<div class="actions">
+  <a class="btn" href="/settings">← Back to Settings</a>
+  <a class="btn ghost" href="{search_url}" target="_blank" rel="noopener">Browse models on Hugging Face ↗</a>
+</div>
+</div>
+"""
+    return _page("Custom models", "settings", body)
 
 
 def _hotkey_select(current: str) -> str:
@@ -325,7 +477,7 @@ def _settings_html(saved: bool = False) -> str:
 <form method="post" action="/settings">
   <div class="group-label">Transcription</div>
   <div class="card">
-    <div class="field"><div class="lbl"><b>Model</b><small>Whisper model used to transcribe your speech</small></div>{_model_select(s['model'])}</div>
+    <div class="field"><div class="lbl"><b>Model <a class="eye" href="/help/models" title="How to find &amp; use Hugging Face models">👁</a></b><small>Whisper model used to transcribe your speech</small></div>{_model_select(s['model'])}</div>
     <div class="field"><div class="lbl"><b>Language</b><small>ISO code like “en”; leave blank to auto-detect</small></div><input type="text" name="language" value="{html.escape(str(s['language']))}" placeholder="en"></div>
     <div class="field"><div class="lbl"><b>Partial interval</b><small>Seconds between live partial transcriptions</small></div><input type="number" step="0.1" min="0.3" name="partial_interval" value="{s['partial_interval']}"></div>
   </div>
@@ -421,6 +573,16 @@ async function previewSound(){
   const v=document.querySelector('input[name=sound_volume]').value;
   await fetch('/api/play-sound',{method:'POST',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({volume:Number(v)})}).catch(()=>{});
+}
+function onModelChange(){
+  const sel=document.getElementById('model-select');
+  const inp=document.getElementById('model-custom');
+  const note=document.getElementById('model-custom-note');
+  if(!sel||!inp)return;
+  const custom=sel.value==='__custom__';
+  inp.style.display=custom?'':'none';
+  if(note)note.style.display=custom?'block':'none';
+  if(custom)inp.focus();
 }
 document.addEventListener('DOMContentLoaded',()=>{refreshPerms(false);
   setInterval(()=>refreshPerms(false),4000);});
@@ -770,6 +932,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(_settings_html(saved=qs.get("saved", ["0"])[0] == "1"))
         elif path == "/onboarding":
             self._send(_onboarding_html())
+        elif path == "/help/models":
+            self._send(_help_models_html())
         elif path == "/api/login-item":
             self._json(loginitem.status())
         elif path == "/api/permissions":
@@ -899,8 +1063,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/settings":
+            # "Custom Hugging Face repo…" picks the free-text repo entered
+            # alongside the dropdown; fall back to the saved model if blank.
+            model_val = form.get("model", [get_settings()["model"]])[0]
+            if model_val == CUSTOM_MODEL_OPT:
+                model_val = (form.get("model_custom", [""])[0].strip()
+                             or get_settings()["model"])
             payload = {
-                "model": form.get("model", [get_settings()["model"]])[0],
+                "model": model_val,
                 "ollama_model": form.get("ollama_model", [""])[0],
                 "hotkey": form.get("hotkey", ["alt_r"])[0],
                 "language": form.get("language", [""])[0],

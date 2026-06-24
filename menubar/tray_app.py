@@ -31,10 +31,12 @@ for _p in (str(_HERE.parent / "experiment"), str(_HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import pyperclip
 import pystray
 from PIL import Image, ImageDraw
 from pystray import Menu, MenuItem
 
+import history
 import singleinstance
 from backend import IS_WINDOWS
 from model_picker import MODELS, resolve_repo
@@ -157,6 +159,7 @@ class WisperFreeTray:
             Menu.SEPARATOR,
             MenuItem("Model", Menu(*model_items)),
             Menu.SEPARATOR,
+            MenuItem("Copy Last Transcript", self._copy_last_transcript),
             MenuItem("Dashboard", lambda i: webbrowser.open(f"{self._url}/dashboard")),
             MenuItem("Settings", lambda i: webbrowser.open(f"{self._url}/settings")),
             MenuItem("Setup Guide…", lambda i: webbrowser.open(f"{self._url}/onboarding")),
@@ -183,6 +186,21 @@ class WisperFreeTray:
         return lambda item: self._selected_repo == repo
 
     # --------------------------------------------------------------- handlers
+    def _copy_last_transcript(self, icon, item):
+        """Put the most recent transcript back on the clipboard for a manual paste."""
+        entries = history.all_entries(newest_first=True)
+        text = entries[0]["text"] if entries else ""
+        if not text:
+            _notify("Wisper Free", "No transcripts yet.")
+            return
+        try:
+            pyperclip.copy(text)
+        except Exception as exc:
+            _notify("Wisper Free", f"Couldn't copy: {exc}")
+            return
+        preview = text if len(text) <= 60 else text[:57] + "…"
+        _notify("Wisper Free", f"Copied last transcript:\n{preview}")
+
     def _logout(self, icon, item):
         if not _confirm(
             "Sign out",
